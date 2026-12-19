@@ -1,0 +1,57 @@
+### App interface.
+
+window-update-ready = อัปเดตพร้อมแล้ว
+
+ui-off = ปิด
+ui-none = ไม่มี
+ui-normal = ปกติ
+ui-quiet = เงียบ
+ui-crossfeed-light = สว่าง
+ui-crossfeed-medium = ปานกลาง
+ui-crossfeed-strong = แข็งแกร่ง
+ui-mode-light = เบา
+ui-mode-dark = ความมืด
+ui-system = ระบบ
+ui-theme = ธีม
+ui-from-file = จากไฟล์
+ui-automatic = อัตโนมัติ
+window-system-titlebar = ระบบ
+window-app-titlebar = ของ Aeri
+window-minimize = ย่อเล็กสุด
+window-maximize = ขยายใหญ่สุด
+window-restore = คืนค่า
+window-tray-hide = ซ่อน Aeri
+window-tray-show = แสดง Aeri
+window-quit = ลาออก
+window-update-available = มีการอัปเดตแล้ว
+window-release-available = Aeri { $version } หมดแล้ว
+window-update-to = รีสตาร์ทเพื่ออัปเดตเป็น Aeri { $version }
+window-release-notes-github = บันทึกประจำรุ่นฉบับเต็มของ GitHub
+window-current-version = เวอร์ชันที่คุณใช้งานอยู่
+window-loading-notes = กำลังโหลดบันทึกประจำรุ่น...
+window-later = ต่อมา
+window-updated = อัปเดตเป็น { $version }
+window-what-changed = นี่คือสิ่งที่เปลี่ยนแปลงไป
+# Last in the card shown after updating, for the changes it leaves out.
+window-more-changes = + การเปลี่ยนแปลงเพิ่มเติม { $count } รายการ
+window-dismiss = ยกเลิก
+window-all-notes = ดูหมายเหตุทั้งหมด
+window-got-it = เข้าใจแล้ว
+window-installed-when-closed = เวอร์ชัน { $version } พร้อมใช้งานแล้ว จะติดตั้งเมื่อคุณปิดแอป
+window-notes-status = คุณอยู่ที่ { $version } { $step }
+window-package-instructions = ดาวน์โหลดแพ็คเกจใหม่และติดตั้งด้วย sudo pacman -U
+window-package-download = ดาวน์โหลด .deb ใหม่และเปิดขึ้นมาเพื่อติดตั้งทับอันนี้
+window-package-rpm = ดาวน์โหลด .rpm ใหม่แล้วติดตั้งทับอันนี้ โดยใช้ sudo dnf install บน Fedora หรือ sudo zypper install --oldpackage --allow-unsigned-rpm บน openSUSE
+window-package-appimage = ดาวน์โหลด AppImage ใหม่แล้วใช้แทนอันนี้
+window-package-flatpak = สำเนานี้อัปเดตผ่าน Flatpak: เรียก flatpak update หรือดูในร้านซอฟต์แวร์
+window-keyboard-volume-up = เพิ่มระดับเสียง
+window-keyboard-volume-down = ลดระดับเสียง
+widget-pin-playlist = ปักหมุดเพลย์ลิสต์
+widget-unpin-playlist = เลิกปักหมุดเพลย์ลิสต์
+widget-show-in-folder = แสดงในโฟลเดอร์
+widget-delete-download = ลบจากโฟลเดอร์ดาวน์โหลด
+palette-pages = หน้า
+palette-actions = การดำเนินการ
+palette-title = ชุดคำสั่ง
+palette-search = ค้นหาหน้า การตั้งค่า เพลย์ลิสต์ และการดำเนินการ
+palette-search-for = ค้นหา “{ $query }”

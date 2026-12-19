@@ -1,0 +1,57 @@
+### App interface.
+
+window-update-ready = 更新已就緒
+
+ui-off = 關閉
+ui-none = 無
+ui-normal = 一般
+ui-quiet = 安靜
+ui-crossfeed-light = 輕微
+ui-crossfeed-medium = 中等
+ui-crossfeed-strong = 強烈
+ui-mode-light = 淺色
+ui-mode-dark = 深色
+ui-system = 跟隨系統
+ui-theme = 主題
+ui-from-file = 從檔案
+ui-automatic = 自動
+window-system-titlebar = 系統的
+window-app-titlebar = Aeri 的
+window-minimize = 最小化
+window-maximize = 最大化
+window-restore = 還原
+window-tray-hide = 隱藏 Aeri
+window-tray-show = 顯示 Aeri
+window-quit = 結束
+window-update-available = 有可用更新
+window-release-available = Aeri { $version } 出了
+window-update-to = 重新啟動以更新到 Aeri { $version }
+window-release-notes-github = 在 GitHub 上看完整發行說明
+window-current-version = 你現在用的版本。
+window-loading-notes = 正在載入發行說明…
+window-later = 稍後
+window-updated = 已更新到 { $version }
+window-what-changed = 改了這些。
+# Last in the card shown after updating, for the changes it leaves out.
+window-more-changes = 還有 { $count } 項變更
+window-dismiss = 關閉
+window-all-notes = 查看全部說明
+window-got-it = 知道了
+window-installed-when-closed = { $version } 版已就緒。關掉應用程式時會裝好。
+window-notes-status = 你在用 { $version }。{ $step }
+window-package-instructions = 下載新套件，再用 sudo pacman -U 安裝。
+window-package-download = 下載新的 .deb 再開啟，會直接蓋掉這個版本。
+window-package-rpm = 下載新的 .rpm 再蓋掉這個版本，Fedora 用 sudo dnf install，openSUSE 用 sudo zypper install --oldpackage --allow-unsigned-rpm。
+window-package-appimage = 下載新的 AppImage，改用它來開。
+window-package-flatpak = 這個版本是透過 Flatpak 更新的：執行 flatpak update，或到軟體商店看看。
+window-keyboard-volume-up = 調高音量
+window-keyboard-volume-down = 調低音量
+widget-pin-playlist = 釘選播放清單
+widget-unpin-playlist = 取消釘選播放清單
+widget-show-in-folder = 在資料夾中顯示
+widget-delete-download = 從下載資料夾刪除
+palette-pages = 頁面
+palette-actions = 動作
+palette-title = 指令面板
+palette-search = 搜尋頁面、設定、播放清單和動作
+palette-search-for = 搜尋「{ $query }」

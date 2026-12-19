@@ -1,0 +1,635 @@
+### Settings: the page's categories, sections, rows and their descriptions.
+###
+### Each line is a message: its id, then `=`, then the text. Translate the text only.
+### Keep { $name }-style variables as they are; they can go anywhere in the sentence.
+### The descriptions under a setting say what it does in a sentence or two; buttons and
+### row titles have less room, so keep those short.
+
+## The page and its categories
+
+settings-playback = التشغيل
+settings-lyrics = الكلمات
+settings-appearance = المظهر
+settings-connections = الاتصالات
+settings-account = الحساب
+settings-general = عام
+settings-keyboard-shortcuts = اختصارات لوحة المفاتيح
+settings-about = حول
+settings-content-and-ratings = المحتوى والتقييمات
+settings-advanced = متقدم
+# The headings the categories are grouped under, down the side.
+settings-group-listening = الاستماع
+settings-group-look = المظهر
+settings-group-accounts = الحسابات
+settings-group-app = التطبيق
+# Above the settings a search finds, where a category's name goes otherwise.
+settings-search-results = نتائج البحث
+# Sections: what's shown (Content & ratings), and light or dark and the accent (Themes).
+settings-content = المحتوى
+settings-colours = الألوان
+settings-no-match = لا توجد إعدادات تطابق «{ $query }»
+settings-title = الإعدادات
+settings-search-box = البحث في الإعدادات
+settings-clear = مسح
+# A button above the settings, there while one changed here waits for the next start.
+settings-restart-to-apply = أعد التشغيل للتطبيق
+
+## Account
+
+settings-signed-in-desc = تم تسجيل الدخول باستخدام Google. تأتي خلاصتك الرئيسية ومكتبتك وإعجاباتك من هذا الحساب. تُحفظ البيانات مشفّرة في Windows Credential Manager.
+settings-signed-in-desc-system = تم تسجيل الدخول باستخدام Google. تأتي خلاصتك الرئيسية ومكتبتك وإعجاباتك من هذا الحساب. تُحفظ في حلقة مفاتيح النظام، أو في ملف لا يقرأه سواك إذا تعذّر استخدامها.
+settings-sign-out = تسجيل الخروج
+settings-channel = القناة
+settings-channel-desc = يمتلك حساب Google الخاص بك وكل قناة على YouTube يديرها مكتبةً وإعجاباتٍ وسجلًا وتوصياتٍ خاصة بها.
+settings-not-signed-in = غير مسجّل الدخول
+settings-not-signed-in-desc = سجّل الدخول للحصول على خلاصتك الرئيسية ومكتبتك وإعجاباتك.
+settings-sign-in-with-google = تسجيل الدخول باستخدام Google
+settings-sign-in-finish = أكمل تسجيل الدخول في النافذة التي فُتحت.
+settings-sign-in-with-cookies = تسجيل الدخول باستخدام ملفات تعريف الارتباط
+settings-sign-in-with-cookies-desc = الصق ترويسة Cookie من music.youtube.com في متصفحك.
+settings-paste-cookies = الصق ملفات تعريف الارتباط
+settings-open-in-browser = فتح في المتصفح
+settings-cookie-instructions = سجّل الدخول في music.youtube.com من نافذة متصفح خاصة وافتح أدوات المطوّر (F12، أو ⌥⌘I على جهاز Mac). ومن Network أعد تحميل الصفحة، ثم انقر على أي طلب وانسخ ترويسة Cookie الخاصة به. بعد ذلك أغلق النافذة الخاصة دون تسجيل الخروج، حتى يتوقف المتصفح عن استخدام تسجيل الدخول هذا.
+settings-cookie-hint = ترويسة Cookie (SAPISID=…; SID=…)
+settings-sign-in = تسجيل الدخول
+settings-no-channel = { $name } (بدون قناة)
+settings-another-channel = قناة أخرى
+settings-channel-not-during-transfer = غير متاح أثناء إجراء عملية نقل
+settings-switching = جارٍ التبديل…
+
+## Playback
+
+settings-autoplay = التشغيل التلقائي
+settings-autoplay-desc = الاستمرار في تشغيل أغانٍ مشابهة عند انتهاء قائمة الانتظار.
+settings-pick-up-queue = استئناف قائمة الانتظار من الأجهزة الأخرى
+settings-pick-up-queue-desc = عندما لا يُشغَّل شيء هنا، اجلب قائمة الانتظار التي شغّلتها آخر مرة على هاتفك أو في مكان آخر، مع الإيقاف المؤقت. يتطلب Premium.
+settings-resume-on-open = استئناف التشغيل عند فتح التطبيق
+settings-resume-on-open-desc = شغّل آخر أغنية من حيث توقفت، وكذلك عندما يبدأ التطبيق في شريط النظام عند تسجيل الدخول.
+settings-shuffle-unplayed-albums = تشغيل عشوائي لأغاني الألبوم التي لم تُشغَّل فقط
+settings-shuffle-unplayed-albums-desc = عند تفعيل التشغيل العشوائي أثناء ألبوم، لا يُخلَط لاحقاً إلا الأغاني التي لم يبدأ تشغيلها في قائمة الانتظار هذه.
+settings-smart-shuffle = التشغيل العشوائي الذكي
+settings-smart-shuffle-desc = أثناء التشغيل العشوائي تُدرج أغانٍ شبيهة بالأغنية الحالية، واحدة بعد كل ثلاث. وتختفي مجددًا عند إيقاف التشغيل العشوائي.
+settings-gapless-playback = تشغيل بلا فواصل
+settings-gapless-playback-desc = يشغّل الأغاني المتتالية بلا توقف بينها، للألبومات والتسجيلات الحيّة التي تتصل ببعضها.
+settings-crossfade-songs = التلاشي المتداخل بين الأغاني
+settings-crossfade-songs-desc = دمج نهاية كل أغنية مع بداية الأغنية التالية.
+settings-crossfade-length = مدة التلاشي المتداخل
+settings-crossfade-style = نمط التلاشي المتداخل
+settings-crossfade-style-desc = دمج بمعدّل ثابت، أو تدرّج في بداية التلاشي ونهايته، أو تبديل الجهير قرب المنتصف.
+settings-crossfade-linear = خطي
+settings-crossfade-smooth = سلس
+settings-crossfade-bass-swap = تبديل الجهير
+settings-crossfade-when-skipping = التلاشي المتداخل عند التخطّي
+settings-crossfade-when-skipping-desc = التلاشي أيضًا نحو الأغنية التالية عند التخطّي إلى الأمام. أما الرجوع للخلف أو اختيار أغنية فيبدّلان فورًا.
+settings-skip-silence = تخطّي الصمت في النهاية
+settings-skip-silence-desc = إذا هدأت أغنية لبضع ثوانٍ في نصفها الثاني، ينتقل إلى التالية. يتخطّى النهايات الصامتة الطويلة والمقاطع المخفية بعدها.
+settings-keep-screen-on = إبقاء الشاشة قيد التشغيل أثناء تشغيل الموسيقى
+settings-keep-screen-on-desc = أثناء تشغيل أغنية، يطلب التطبيق من النظام إبقاء الشاشة قيد التشغيل كما يفعل مع مقاطع الفيديو الموسيقية. وعلى أي حال، تطلب الموسيقى من الجهاز عدم الدخول في وضع السكون.
+settings-hide-explicit-songs = إخفاء الأغاني الصريحة
+settings-hide-explicit-songs-desc = استبعاد الأغاني المميّزة بالرمز E من القوائم والبحث وقائمة الانتظار والتشغيل التلقائي. وتُكمل الأغاني قيد التشغيل حاليًا حتى نهايتها.
+settings-show-podcasts = إظهار البودكاست
+settings-show-podcasts-desc = برامج وحلقات البودكاست: مرشّح البودكاست في الصفحة الرئيسية وفي نتائج البحث، والحلقات أو البرامج التي حفظتها في مكتبتك.
+settings-show-comments = إظهار التعليقات
+settings-show-comments-desc = تبويب التعليقات في قيد التشغيل الآن بجانب التالي والكلمات: رأي الناس في الأغنية، سواء الأهم أو الأحدث، مع الردود. وعند تسجيل الدخول، يمكنك التعليق والرد والإعجاب أيضًا.
+settings-use-youtubes-restricted-mode = استخدام الوضع المقيّد في YouTube
+settings-use-youtubes-restricted-mode-desc = أكثر صرامةً: يستبعد YouTube أيضًا أي محتوى آخر يراه غير مناسب للصغار، وليس الأغاني الصريحة فقط. يُطبَّق على الصفحات التي يتم تحميلها من الآن فصاعدًا.
+
+## Song ratings
+
+settings-song-ratings = تقييمات الأغاني
+settings-ratings-player-button = زر عدم الإعجاب في المشغّل
+settings-ratings-player-button-desc = إظهار زر الإبهام للأسفل بجانب زر القلب.
+settings-ratings-list-icons = أيقونات التقييم في قوائم الأغاني
+settings-ratings-list-icons-desc = إظهار التقييمات بجانب المدة. مرّر المؤشر فوق أغنية غير مقيّمة لإظهار زر الإعجاب الخاص بها.
+settings-ratings-dim-disliked = تعتيم الأغاني غير المعجب بها
+settings-ratings-dim-disliked-desc = عرض الأغاني غير المعجب بها بألوان باهتة في قوائم الأغاني.
+settings-ratings-skip-disliked = عدم الإعجاب يتخطّى إلى المقطع التالي
+settings-ratings-skip-disliked-desc = الانتقال بعد تأكيد YouTube Music لعدم الإعجاب. يتبع الضيوف في الاستماع معًا تشغيل المضيف.
+settings-ratings-dislike-notices = إشعارات عدم الإعجاب
+settings-ratings-dislike-notices-desc = إظهار رسالة عند حفظ عدم الإعجاب أو إزالته.
+settings-ratings-unlike-notices = إشعارات إزالة الإعجاب
+settings-ratings-unlike-notices-desc = إظهار زر تراجع قبل إرسال الإزالة إلى YouTube Music.
+settings-ratings-safe-likes = حماية الأغاني المعجب بها
+settings-ratings-safe-likes-desc = اضغط مع الاستمرار على زر الإعجاب لإزالة الإعجاب.
+settings-ratings-hold-to-remove = استمر بالضغط لإزالة الإعجاب
+
+## Sound
+
+settings-sound = الصوت
+settings-volume-normalization = موازنة مستوى الصوت
+settings-logarithmic-volume = الصوت اللوغاريتمي
+settings-logarithmic-volume-desc = توزيع شريط مستوى الصوت بالطريقة التي تدرك بها الأذن علوّ الصوت، بحيث لا تُضغط المستويات المنخفضة في بضعة بكسل الأولى.
+settings-volume-step = خطوة مستوى الصوت
+settings-volume-step-desc = مقدار تحريك مستوى الصوت بنقرة واحدة من عجلة الفأرة، أو بزر رفع / خفض مستوى الصوت.
+settings-fade-when-pausing = تلاشي الصوت عند الإيقاف المؤقت
+settings-fade-when-pausing-desc = خفض صوت الموسيقى تدريجياً عند الإيقاف المؤقت، ورفعه مجدداً عند التشغيل، خلال خُمس ثانية. عند الإيقاف، يتوقف الصوت ويبدأ فوراً.
+settings-high-quality-audio = صوت عالي الجودة
+settings-high-quality-audio-desc = 256 kbps بدلاً من 128 kbps، للحسابات المشتركة في YouTube Premium. يُطبَّق بدءاً من الأغنية التالية.
+settings-output-device = التشغيل على
+settings-output-device-desc = أين تُشغَّل الموسيقى: مكبّرات هذا الجهاز أو سماعاته، أو مكبّر على شبكتك (مع تشغيل البحث عن مكبّرات على شبكتك). الجهاز المختار غير الموجود يترك التشغيل للافتراضي في Windows إلى أن يعود.
+settings-output-device-desc-system = أين تُشغَّل الموسيقى: مكبّرات هذا الجهاز أو سماعاته، أو مكبّر على شبكتك (مع تشغيل البحث عن مكبّرات على شبكتك). الجهاز المختار غير الموجود يترك التشغيل للافتراضي في النظام إلى أن يعود.
+settings-this-computer = هذا الجهاز
+settings-on-your-network = على شبكتك
+settings-playing-on = التشغيل على { $name }
+# The player bar's "Play on" button, with speakers picked that aren't playing (not found yet, or let go of while nothing plays).
+settings-play-on-picked = التشغيل على: { $name }
+settings-connecting-to = جارٍ الاتصال بـ { $name }…
+settings-couldnt-play-on = تعذّر التشغيل على { $name }: التشغيل على هذا الجهاز
+settings-windows-default = الافتراضي في Windows
+settings-system-default = الافتراضي في النظام
+settings-not-connected = { $name } (غير متصل)
+settings-normalization-off-desc = تُشغَّل الأغاني بمستوى الصوت الذي صُنعت به. يوحّد وضع عادي مستواها جميعًا، ويوحّد وضع هادئ مستواها عند مستوى أخفض.
+settings-normalization-normal-desc = تُشغَّل الأغاني بالمستوى نفسه: تُخفَّض الأغاني العالية كما في YouTube Music، وتُرفع الأغاني الهادئة بما يصل إلى 6 dB.
+settings-normalization-quiet-desc = تُشغَّل الأغاني بمستوى أخفض موحّد: تُخفَّض الأغاني العالية بشكل أكبر، فلا تحتاج الأغاني الهادئة غالبًا إلى رفع الصوت.
+# After the level's description, while a song plays: what normalization does to it. { $db } is a number of decibels, such as 3.2.
+settings-normalization-song-no-figure = هذه الأغنية: لا توجد قيمة لجهارة الصوت من YouTube، لذا تُشغَّل كما هي.
+settings-normalization-song-level = هذه الأغنية: بالفعل عند المستوى المطلوب.
+settings-normalization-song-up = هذه الأغنية: رُفع الصوت بمقدار { $db } ديسيبل.
+settings-normalization-song-down = هذه الأغنية: خُفض الصوت بمقدار { $db } ديسيبل.
+settings-headphone-crossfeed = التغذية المتقاطعة للسماعات
+settings-headphone-crossfeed-desc = السماح لكل أذن بسماع قدر بسيط من جهير الجانب الآخر، كما لو كان قادمًا من مكبرات صوت أمامك، لتكون الأغاني الموجّهة بقوة إلى جانب واحد أريح للأذن عبر سماعات الرأس.
+settings-mono-audio = الصوت الأحادي
+settings-mono-audio-desc = تشغيل القناتين في كل أذن: مناسب لسماعة أذن واحدة أو للسمع بأذن واحدة.
+settings-balance = التوازن
+settings-balance-desc = توجيه الصوت نحو الأذن اليسرى أو اليمنى. ويبقى المستوى الإجمالي كما هو: يعلو صوت الجانب الذي يتجه إليه بينما ينخفض الجانب الآخر.
+settings-centre = الوسط
+
+## Equalizer
+
+settings-equalizer = المعادل الصوتي
+settings-equalizer-desc = تشكيل الصوت من الجهير العميق إلى التريبل. يتغيّر ما تسمعه أنت فقط؛ دون التنزيلات أو ما يسمعه الآخرون في الجلسة المشتركة.
+settings-preset = إعداد مسبق
+settings-custom = مخصّص
+settings-equalizer-preset = إعداد المعادل الصوتي المسبق
+# The equalizer's presets.
+settings-eq-flat = متوازن
+settings-eq-bass-boost = تعزيز الجهير
+settings-eq-treble-boost = تعزيز الحاد
+settings-eq-vocal = صوتي
+settings-eq-rock = روك
+settings-eq-pop = بوب
+settings-eq-electronic = إلكتروني
+settings-eq-acoustic = أكوستيك
+settings-eq-classical = كلاسيكي
+settings-eq-late-night = ساعات متأخرة
+# Not shown: words a search in Settings finds the equalizer by.
+settings-equalizer-search-words = المعادل الصوتي نطاقات ترددات جهير متوسط تريبل
+settings-prevent-clipping = منع التشويش
+settings-prevent-clipping-desc = خفض مستوى الصوت بمقدار الرفع في النطاقات نفسها، لتقليل احتمالية حدوث فرقعة في الأغاني ذات الصوت المرتفع.
+settings-0-db = 0 dB
+
+## Speed and effects
+
+settings-playback-speed = السرعة والتأثيرات
+settings-playback-speed-desc = شغّل الأغاني بشكل أسرع أو أبطأ، أو بطبقة صوت أخرى أو مع صدى، أيضاً من زر في شريط المشغّل. تبقى الكلمات متزامنة. يعود إلى الوضع العادي كل مرة يبدأ فيها Aeri.
+settings-speed = السرعة
+settings-keep-pitch = الحفاظ على طبقة الصوت
+settings-keep-pitch-desc = أسرع أو أبطأ دون أن يصبح الصوت أعلى أو أخفض طبقةً. عند إيقافه، تتغير الطبقة مع السرعة، مثل الأسطوانة.
+settings-transpose = تغيير الطبقة
+settings-transpose-desc = أعلى أو أخفض بأنصاف درجات، بنفس السرعة. 12 يساوي أوكتافاً.
+settings-reverb = الصدى
+settings-reverb-desc = تبدو الأغاني كما لو كانت تُشغَّل في غرفة أو قاعة. تسمعه أنت فقط: لا يُضاف إلى التنزيلات.
+settings-reverb-room-size = حجم الغرفة
+settings-reverb-room = غرفة
+settings-reverb-hall = قاعة
+settings-reverb-big-hall = قاعة كبيرة
+settings-playback-speed-jam-note = تعود إلى الوضع الطبيعي أثناء وجودك في جلسة مشتركة، حتى يسمع الجميع الأغنية نفسها.
+
+## Music videos
+
+settings-music-videos = مقاطع الفيديو الموسيقية
+settings-songs-not-videos = تشغيل الأغاني بدلًا من مقاطع الفيديو الموسيقية
+settings-songs-not-videos-desc = يُشغَّل الفيديو الموسيقي الرسمي كأغنية (تسجيل الألبوم) عندما يتوفر لدى YouTube Music: دون مقدمات أو مشاهد تمثيلية أو تعديلات خاصة بالفيديو. وتظل القوائم تعرض ما تحتويه.
+settings-show-music-videos = عرض مقاطع الفيديو الموسيقية
+settings-show-music-videos-desc = تُشغَّل مقاطع الفيديو الموسيقية كفيديو متحرك بصوتها الخاص ودون كلمات. وعند إيقاف هذا الخيار وتشغيل الأغاني بدلًا منها، لا يظهر مفتاح التبديل بين أغنية وفيديو في شاشة قيد التشغيل الآن للأغاني، بينما تحتفظ به مقاطع الفيديو الموسيقية.
+settings-video-quality = جودة الفيديو
+settings-video-quality-desc = تُشغَّل مقاطع الفيديو الموسيقية بهذه الدقة، أو بأقرب دقة أقل متوفرة للفيديو. تتطلب دقة 1080p نحو ثلاثة أضعاف الجهد مقارنة بدقة 720p، وهو ما قد تعجز عنه الحواسيب البطيئة.
+settings-ambient-light = الإضاءة المحيطية
+settings-ambient-light-desc = تتوهّج شاشة قيد التشغيل الآن بألوان الفيديو من حولها.
+settings-animated-covers = الأغلفة المتحركة
+settings-animated-covers-desc = تتحرك أغلفة بعض الألبومات في شاشة قيد التشغيل الآن عندما يتوفر لها مقطع لدى Apple Music. ويتطلب العثور عليها إرسال عنوان كل أغنية واسم الفنان إلى Apple Music.
+settings-hide-videos-in-search = إخفاء مقاطع الفيديو في البحث
+settings-hide-videos-in-search-desc = إظهار الأغاني والألبومات والفنانين وقوائم التشغيل فقط في نتائج البحث.
+settings-skip-non-music-parts = تخطّي الأجزاء غير الموسيقية
+settings-skip-non-music-parts-desc = القفز فوق الحديث والمشاهد التمثيلية وفواصل الرعاة في مقاطع الفيديو الموسيقية، وفق ما حدّده مجتمع SponsorBlock. ولا تحتوي أغاني الألبومات على أيٍّ منها.
+
+## Lyrics
+
+settings-romanization = الكتابة بالحروف اللاتينية
+settings-romanization-desc = اليابانية والكورية والصينية والسيريلية وغيرها من النصوص بالحروف اللاتينية. تكون متزامنة مع الكلمات عندما يوفر المصدر ذلك.
+settings-translation = الترجمة
+settings-translation-desc = تُترجم بواسطة Unison، أو Google عندما يتعذّر ذلك. وتُستخدم الترجمة المرفقة مع الكلمات إن وُجدت.
+settings-translate-into = الترجمة إلى
+settings-lyrics-look = نمط كلمات الأغنية
+settings-lyrics-look-desc = كلمات من سمة أخرى، مثل Spicy، بينما يبقى باقي التطبيق على سمتك.
+settings-text-size = حجم النص
+settings-text-size-desc = يجعل الكلمات أكبر أو أصغر. يعمل فوق الحجم الخاص بالسمة نفسها.
+settings-larger = أكبر
+settings-smaller = أصغر
+settings-line-weight = سُمك الخط
+settings-line-weight-desc = مدى سماكة الكلمات، بدل سُمك السمة نفسها.
+settings-theme-default = افتراضي السمة
+settings-weight-light = خفيف
+settings-weight-regular = عادي
+settings-weight-medium = متوسط
+settings-weight-semibold = شبه عريض
+settings-weight-bold = عريض
+settings-weight-extra-bold = عريض جدًا
+settings-translation-size = حجم الترجمة
+settings-translation-size-desc = يكبّر أو يصغّر الأسطر المترجمة والمنقولة بالحروف اللاتينية بجانب الكلمات. ‎100% هي قيمة السمة.
+settings-quick-line-changes = الانتقال السريع للأسطر
+settings-quick-line-changes-desc = ينتقل السطر التالي إلى موضعه بسرعة على طريقة Better Lyrics. وعند الإيقاف، تحرّك كل سمة أسطرها بوتيرتها الخاصة.
+settings-lyrics-full-frame-rate = الكلمات بمعدل تحديث الشاشة
+settings-lyrics-full-frame-rate-desc = تتحرك الكلمات المتزامنة بأقصى سرعة لتحديث الشاشة، مثل 144 fps على شاشة بتردد 144 Hz، بدلًا من 60. أكثر سلاسة على الشاشات السريعة مقابل جهد أكبر للمعالج والرسوميات.
+
+## Lyrics timing
+
+settings-lyrics-timing = توقيت الكلمات
+settings-timing-offset = إزاحة التوقيت
+settings-timing-offset-desc = إزاحة جميع الكلمات لتظهر متأخرة (+) أو مبكرة (−).
+settings-word-synced-trim = ضبط التزامن بالكلمة
+settings-word-synced-trim-desc = إزاحة إضافية للكلمات المتزامنة حسب المقاطع الصوتية والكلمات.
+settings-line-synced-trim = ضبط التزامن بالسطر
+settings-line-synced-trim-desc = إزاحة إضافية للكلمات المتزامنة حسب السطر.
+settings-later = متأخر
+settings-earlier = مبكر
+
+## Lyrics sources
+
+settings-netease-source-desc = يبحث عن الأغنية في NetEase Cloud Music حسب العنوان والفنان والمدة. قوي في الأغاني الصينية، وغالباً ما يتضمن ترجمة صينية ونطقاً بالحروف اللاتينية.
+settings-lyrics-sources = مصادر الكلمات
+settings-lyrics-sources-note = تُجرَّب بهذا الترتيب. أوقف تفعيل أي مصدر لتخطّيه؛ كما يتيح شريط الأدوات أسفل الكلمات اختيار مصدر مختلف لأغنية واحدة.
+settings-lower = لأسفل
+settings-higher = لأعلى
+
+## Appearance
+
+settings-mode-desc-windows = صفحات فاتحة أو داكنة في أي سمة. يتبع خيار وضع التطبيقات في Windows. وتبقى شاشة قيد التشغيل الآن داكنة فوق غلاف الألبوم.
+settings-mode-desc = صفحات فاتحة أو داكنة في أي سمة. يتبع خيار وضع إعداد نظامك. وتبقى شاشة قيد التشغيل الآن داكنة فوق غلاف الألبوم.
+settings-mode = الوضع
+settings-accent-desc-file = يتبع الألوان في theme.conf: اللون المميّز والنص والخلفية إذا رغبت. احفظ الملف وسيتبع التطبيق التغيير خلال ثوانٍ معدودة. يمكن لـ wallust أو pywal كتابته أيضًا.
+settings-accent-desc-windows = لون السمة، أو لون التمييز في Windows، أو ملف ألوان، أو لون تختاره بنفسك.
+settings-accent-desc = لون السمة، أو ملف ألوان، أو لون تختاره بنفسك.
+settings-accent-colour = اللون المميّز
+settings-edit-file = تعديل الملف
+settings-custom-accent-colour = لون مميّز مخصّص
+settings-accent-coloured-controls = عناصر تحكم باللون المميّز
+settings-accent-coloured-controls-desc = زر التشغيل وشريط مستوى الصوت باللون المميّز، مثل خط التقدّم.
+settings-always-show-seek-knob = إظهار مقبض التقديم دائمًا
+settings-always-show-seek-knob-desc = يبقى المقبض على خط التقدّم ظاهرًا، وليس فقط عند الإشارة إليه بالمؤشر، في السمات التي تتضمنه.
+settings-centered-search-bar = شريط بحث في المنتصف
+settings-centered-search-bar-desc = يضع مربع البحث في منتصف الشريط العلوي بدلاً من بجانب أزرار التنقل.
+settings-animated-background = خلفية متحركة
+settings-animated-background-desc = ينجرف غلاف الألبوم ببطء خلف كل شيء, في السمات ذات الخلفية المتحركة.
+settings-background-speed = سرعة الخلفية
+settings-background-speed-desc = سرعة انجراف الخلفية في السمات التي تتحرك خلفيتها. ‎100% هي سرعة السمة.
+settings-faster = أسرع
+settings-slower = أبطأ
+settings-background-brightness = سطوع الخلفية
+settings-background-brightness-desc = يجعل غلاف الألبوم خلف قيد التشغيل الآن والصفحات أكثر سطوعًا أو عتمة. ‎100% هي قيمة السمة.
+settings-brighter = أكثر سطوعًا
+settings-darker = أكثر عتمة
+settings-animation-speed = سرعة الحركة
+settings-animation-speed-desc = مدى سرعة انتقال الصفحات والقوائم واللوحات وظهورها. تبقى الكلمات متزامنة مع الأغنية. 100% هي سرعة السمة الافتراضية.
+settings-smooth-scrolling = تمرير سلس
+settings-smooth-scrolling-desc = تتحرك درجات عجلة الفأرة بانسيابية. عند إيقافه، تنتقل كل درجة فوراً. تعمل لوحات اللمس بالطريقة نفسها في الحالتين.
+settings-flat-background = خلفية سادة
+settings-flat-background-desc = لون واحد خلف الصفحات وشاشة التشغيل، بلا غلاف ألبوم وبلا تدرج.
+settings-flat-background-colour = لون الخلفية
+settings-frosted-glass = الزجاج المصنفر
+settings-frosted-glass-desc = تقوم القوائم والأشرطة العائمة بتمويه ما خلفها في السمات التي تستخدم هذه الميزة. وعند إيقافها تصبح أكثر كثافةً.
+settings-classic-title-bar = شريط العنوان الكلاسيكي
+settings-classic-title-bar-desc = أزرار النافذة كما كانت قبل 2.0.2: مربعة في أعلى اليمين، بدل التجويف. تعود أزرار قيد التشغيل الآن وزر الحساب إلى جانبها.
+settings-pulse-with-the-music = النبض مع الموسيقى
+settings-pulse-with-the-music-desc = تتمدد الخلفية مع الإيقاع, في السمات ذات الخلفية المتحركة.
+settings-visualizer = العارض البصري
+settings-visualizer-desc = أشرطة أسفل قيد التشغيل الآن تتحرك مع الموسيقى، بلون التمييز.
+settings-dim-bright-covers = تعتيم الأغلفة الفاتحة
+settings-dim-bright-covers-desc = يغمّق الخلفية عندما يكون غلاف الألبوم فاتحًا، لتظل الكلمات والعناوين فوقه سهلة القراءة. وتُترك الأغلفة الداكنة كما هي.
+settings-font = الخط
+settings-font-desc = للتطبيق بأكمله والكلمات. يعمل أي خط مثبّت على هذا الجهاز، مثل خط مخصّص للغتك.
+settings-themes = السمات
+settings-themes-note = منقولة من سمات مجتمع Better Lyrics. تعيد كل سمة تنسيق الخلفية والكلمات والغلاف وشريط المشغّل وبقية التطبيق، وتعمل جميع الإعدادات أعلاه في كلها.
+settings-zoom = التكبير
+settings-zoom-desc = يجعل كل شيء أكبر أو أصغر. يؤدي الاختصار Ctrl + plus و Ctrl + minus إلى النتيجة نفسها، ويعيد الاختصار Ctrl + 0 الحجم إلى 100%.
+settings-window-material-desc = خامة Windows 11 خلف الصفحات بدلًا من خلفية السمة.
+settings-window-material-desc-needs-opengl = خامة Windows 11 خلف الصفحات. يتطلب OpenGL وليس Vulkan.
+settings-window-material = خامة النافذة
+settings-window-material-restart-desc = تحصل النافذة على خامتها الجديدة بدءًا من التشغيل التالي.
+settings-themes-font = خط السمة
+settings-installed-on-this-pc = المثبّتة على هذا الحهاز
+settings-looking-for-fonts = جارٍ البحث عن الخطوط…
+
+## Mini player
+
+settings-pill-mini-player-desc = تجريبي. شريط صغير دائري الحواف يُظهر عناصر التحكم عند التمرير فوقه بالمؤشر. انقر عليه مرتين للعودة إلى النافذة الكاملة.
+settings-pill-mini-player-desc-needs-opengl = تجريبي. شريط صغير دائري الحواف يُظهر عناصر التحكم عند التمرير فوقه بالمؤشر. يتطلب OpenGL وليس Vulkan.
+settings-mini-player = المشغّل المصغّر
+settings-pill-mini-player = المشغّل المصغّر الكبسولي
+settings-mini-autohide = إخفاء عناصر التحكم تلقائياً
+settings-mini-autohide-desc = في وضع الكلمات يختفي الشريط العلوي وعناصر تحكم المشغّل، وتبقى الكلمات فقط. تعود عندما تشير إلى المشغّل المصغّر.
+settings-mini-pill-extended = إبقاء الكبسولة ممتدة في وضع الكلمات
+settings-mini-pill-extended-desc = يبقى المشغّل المصغّر بعرض المرور عليه بينما تظهر الكلمات، فيتسع السطر. الإشارة إليه ما زالت تُظهر عناصر التحكم.
+settings-mini-cover-bg = خلفية بصورة الغلاف
+settings-mini-cover-bg-desc = غلاف الأغنية يملأ بطاقة المشغّل المصغّر، خافتاً خلف الكلمات وعناصر التحكم.
+settings-mini-cover-blur = مؤشر ضبابية الغلاف
+settings-mini-cover-opacity = شفافية الغلاف
+settings-mini-pill-opacity = شفافية الكبسولة
+settings-mini-pill-opacity-desc = مدى كثافة خلفية الكبسولة، وخلفية البطاقة عند عدم وجود صورة غلاف. يبقى النص والغلاف والأزرار ثابتة الكثافة.
+settings-keep-on-top = الإبقاء في المقدمة
+settings-keep-on-top-desc = يبقى المشغّل المصغّر فوق النوافذ الأخرى.
+settings-pill-mini-player-restart-desc = يتغيّر شكل المشغّل المصغّر بدءًا من التشغيل التالي.
+settings-keep-on-top-wayland = الإبقاء في المقدمة على Wayland
+settings-keep-on-top-wayland-desc = لا يسمح Wayland للتطبيقات بإبقاء نافذتها فوق النوافذ الأخرى، لذلك يفتح التطبيق عبر XWayland. لا يتابع تمرير لوحة اللمس هناك من تلقاء نفسه، وقد يبدو النص أنعم مع التحجيم الكسري.
+settings-keep-on-top-wayland-restart-desc = تتغيّر النافذة بدءًا من التشغيل التالي.
+
+## App icon
+
+settings-app-icon-note-linux = يغيّر الأيقونة في قائمة التطبيقات وعلى النافذة وفي شريط النظام
+settings-app-icon-note = يغيّر الأيقونة على النافذة وشريط المهام وشريط النظام وقائمة ابدأ
+settings-app-icon = أيقونة التطبيق
+settings-preview = معاينة
+settings-preview-desc = شكلها على شريط المهام وفي شريط النظام.
+settings-app-icon-named = أيقونة التطبيق: { $name }
+# The app icons' names. "YT Music" and "Fluent" stay as they are.
+settings-app-icon-classic = كلاسيكي
+settings-app-icon-smile-ring = حلقة مبتسمة
+settings-app-icon-rust-gear = ترس Rust
+settings-app-icon-waveform = موجة صوتية
+settings-app-icon-record = أسطوانة
+settings-app-icon-lit-line = خط مضيء
+settings-app-icon-duet = ثنائي
+settings-app-icon-warp = انحناء
+
+## Connections
+
+settings-stream-deck = Stream Deck
+settings-stream-deck-desc = السماح لإضافة Stream Deck على هذا الجهاز بالتحكم في التشغيل.
+settings-lastfm-connected = إرسال سجل ما تشغّله إلى ملف { $name } الشخصي.
+settings-lastfm-allow = اسمح لـ Aeri في صفحة Last.fm التي فُتحت في متصفحك.
+# After "Last.fm: ", when signing in wasn't allowed on that page in time.
+settings-lastfm-not-allowed = لم يتم السماح لـ Last.fm في الوقت المناسب
+settings-lastfm-desc = إرسال سجل ما تشغّله إلى ملفك الشخصي على Last.fm.
+# When this copy of Aeri was built without a Last.fm API key, as builds from source are.
+settings-lastfm-unavailable = Last.fm غير متاح في هذه النسخة من Aeri.
+# A notice when Last.fm no longer accepts the saved sign-in, for example after an update.
+settings-lastfm-signed-out = قام Last.fm بتسجيل خروجك. وصّله مجدداً في الإعدادات لمتابعة التسجيل.
+settings-disconnect = قطع الاتصال
+settings-connect = اتصال
+settings-listenbrainz-connected = إرسال ما تشغّله إلى ملف { $name } الشخصي.
+# When connected to a server other than listenbrainz.org. { $server } is its host name, such as "music.example.com".
+settings-listenbrainz-connected-server = جارٍ إرسال ما تشغّله إلى ملف { $name } الشخصي على { $server }.
+settings-listenbrainz-desc = إرسال ما تشغّله إلى ملفك الشخصي على ListenBrainz.
+settings-user-token = رمز المستخدم
+settings-listenbrainz-token-hint = الصق رمز المستخدم الخاص بك في ListenBrainz
+settings-listenbrainz-token-link = احصل على الرمز من listenbrainz.org
+# After "ListenBrainz: ", when Connect is pressed.
+settings-listenbrainz-token-missing = الصق رمز المستخدم أولاً
+settings-listenbrainz-token-refused = لم يقبل ListenBrainz هذا الرمز
+settings-listenbrainz-server = الخادم
+settings-listenbrainz-server-hint = اتركه فارغاً لـ ListenBrainz، أو الصق عنوان API لخادم آخر
+# After "ListenBrainz: ", when the Server field isn't a web address.
+settings-listenbrainz-server-invalid = يجب أن يكون الخادم عنوان ويب، مثل https://music.example.com/apis/listenbrainz/1
+# After "ListenBrainz: ", when the Server address answers, but not as a ListenBrainz API.
+settings-listenbrainz-not-a-server = عنوان هذا الخادم لا يستجيب كواجهة ListenBrainz API
+
+## Language
+
+# { $language } is the system's language, in its own name.
+settings-language-system = النظام ({ $language })
+settings-language = اللغة
+settings-language-desc = النصوص الخاصة بالتطبيق نفسه. أما عناوين الأغاني والأسماء وأقسام YouTube Music فتظهر بلغة معلومات الأغاني أدناه.
+settings-language-restart-desc = تتغيّر لغة التطبيق بدءًا من التشغيل التالي.
+
+## Song info: the language and country YouTube Music answers in. Separate from Language above.
+
+settings-song-info = معلومات الأغنية
+settings-song-info-language = لغة معلومات الأغنية
+settings-song-info-language-desc = اللغة التي تظهر بها عناوين الأغاني وأسماء الفنانين والألبومات وأقسام YouTube Music، عندما يوفّرها YouTube Music بها.
+settings-song-info-country = بلد معلومات الأغنية
+settings-song-info-country-desc = البلد الذي تُخصَّص له الرسوم البيانية والتوصيات.
+
+## Sharing: what Copy link and Share hand out.
+
+settings-sharing = المشاركة
+settings-youtube-links = النسخ كروابط YouTube
+settings-youtube-links-desc = تشير الروابط المنسوخة والمشاركة إلى youtube.com بدلاً من music.youtube.com.
+
+## Window
+
+settings-window = النافذة
+settings-open-on = الفتح على
+settings-open-on-desc = الصفحة التي يبدأ بها التطبيق. تتطلب تبويبات المكتبة تسجيل الدخول باستثناء التنزيلات؛ وعند تسجيل الخروج، يُفتح التطبيق على الصفحة الرئيسية.
+settings-home = الصفحة الرئيسية
+settings-close-to-tray-desc-linux = يُبقي أيقونة في شريط النظام. يؤدي النقر على × إلى إخفاء النافذة هناك مع استمرار تشغيل الموسيقى. تتيح قائمة الأيقونة إظهارها أو إخفاءها أو إنهاء التطبيق. كما يؤدي النقر على الأغنية في عناصر تحكم الوسائط بالنظام إلى إظهار النافذة مجددًا، ويُنهي الاختصار Ctrl+Q التطبيق.
+settings-close-to-tray-desc = يُبقي أيقونة في شريط النظام. يؤدي النقر على × إلى إخفاء النافذة هناك مع استمرار تشغيل الموسيقى. انقر على الأيقونة لإظهارها مجددًا، أو انقر بزر الفأرة الأيمن لإخفائها أو إظهارها أو إنهاء التطبيق.
+settings-close-to-tray = الإغلاق إلى شريط النظام
+settings-autostart = الفتح عند تسجيل الدخول
+settings-autostart-desc = يبدأ التطبيق عند تسجيل الدخول إلى جهازك. الخيار «في شريط النظام» يفعّل أيضاً «الإغلاق إلى شريط النظام».
+settings-autostart-off = متوقف
+settings-autostart-window = في نافذة
+settings-autostart-minimized = مصغّر
+settings-autostart-tray = في شريط النظام
+settings-autostart-failed = تعذّر تغيير ما يبدأ مع جهازك: { $error }
+settings-tray-click-plays = النقر على أيقونة شريط النظام للتشغيل أو الإيقاف المؤقت
+settings-tray-click-plays-desc = النقر على الأيقونة يشغّل أو يوقف مؤقتاً بعد لحظة بدلاً من إظهار النافذة. النقر المزدوج يُظهرها، وكذلك النقر عندما لا يوجد شيء قيد التشغيل.
+# Under Close to tray on Linux, when the tray icon can't work there. { $error } is what GTK said.
+settings-tray-no-gtk = تحتاج أيقونة شريط النظام إلى GTK، الذي تعذّر تشغيله ({ $error }).
+settings-tray-no-appindicator = تحتاج أيقونة شريط النظام إلى مكتبة AppIndicator غير المثبّتة: libayatana-appindicator3-1 على Debian وUbuntu، وlibayatana-appindicator-gtk3 على Fedora (على Bazzite وSilverblue والأنظمة الذرية الأخرى: rpm-ostree install libayatana-appindicator-gtk3 ثم أعد تشغيل الجهاز)، وlibayatana-appindicator على Arch.
+settings-song-notifications-desc = عند بدء أغنية جديدة أثناء تصغير النافذة, وجودها في شريط النظام أو خلف نوافذ أخرى، يتم عرض عنوانها والفنان والغلاف في إشعار.
+settings-song-notifications-unavailable = يتطلب التطبيق المثبّت: يعرض Windows الإشعارات فقط من التطبيقات الموجودة في قائمة ابدأ.
+settings-song-notifications = إشعارات الأغاني
+settings-close-to-tray-restart-desc = على Wayland، لا يمكن إخفاء النافذة في شريط النظام وإظهارها مجددًا إلا بعد إعادة التشغيل. وحتى ذلك الحين، يقوم الزر × بتصغيرها.
+settings-title-bar = شريط العنوان
+settings-title-bar-desc = الجهة التي ترسم شريط عنوان النافذة وأزرارها. يستخدم الخيار التلقائي شريط Aeri عندما لا ترسم بيئة سطح المكتب شريطًا (مثل GNOME على Wayland).
+settings-title-bar-restart-desc = يتغيّر شريط العنوان بدءًا من التشغيل التالي.
+settings-collapse-sidebar = طيّ الشريط الجانبي
+settings-collapse-sidebar-desc = عرض الأيقونات فقط في الشريط الجانبي للنوافذ الضيقة. يقوم زر القائمة في أعلاه بالدور نفسه.
+settings-draw-with = الرسم باستخدام { $api }
+settings-renderer-restart-desc = سيستخدم التطبيق محرّك العرض الجديد بدءًا من التشغيل التالي.
+settings-disable-rtss = تعطيل طبقة RTSS
+settings-disable-rtss-desc = يطلب من RivaTuner Statistics Server عدم عرض طبقة FPS والأجهزة فوق هذه النافذة.
+settings-rtss-restart-desc = يسري إعداد طبقة RTSS عند التشغيل التالي.
+
+## Downloads
+
+settings-downloads = التنزيلات
+settings-downloads-note = نزّل الأغاني من قائمتها، أو الألبومات وقوائم التشغيل بالكامل من صفحتها. تُحفظ بأعلى جودة يتيحها حسابك، وتُرفق بصورة الغلاف، وتعمل من الملف مباشرةً حتى دون اتصال بالإنترنت.
+settings-download-folder = مجلد التنزيلات
+settings-change = تغيير
+settings-open = فتح
+settings-download-liked = تنزيل الأغاني التي أُعجبتَ بها
+settings-download-liked-desc = تُنزَّل الأغاني التي تعجبك فورًا. وعند تشغيل هذا، وفي كل مرة يبدأ التطبيق، تُنزَّل أيضًا الأغاني التي أُعجبتَ بها ولم تُنزَّل بعد. عند تسجيل الدخول فقط؛ نحو 4 ميغابايت للأغنية.
+settings-folder-per-list = وضع الألبومات وقوائم التشغيل في مجلد خاص بها
+settings-folder-per-list-desc = تنزيل ألبوم أو قائمة تشغيل من صفحتها أو قائمتها يحفظ أغانيها في مجلد يحمل اسمها. تبقى الأغاني المُنزَّلة مسبقاً في مكانها الحالي.
+settings-file-lyrics = الكلمات في الملف
+settings-file-lyrics-desc = تحمل الأغاني المُنزَّلة الكلمات التي تراها لها، لمشغّلات الموسيقى الأخرى. تُحفَظ الكلمات المتزامنة بصيغة LRC.
+settings-file-lyrics-synced = متزامنة
+settings-file-lyrics-plain = النص فقط
+settings-file-lyrics-off = بلا كلمات
+settings-file-format = صيغة الملف
+settings-file-format-desc = للأغاني التي تنزّلها من الآن فصاعدًا. تعمل AAC في كل مكان تقريبًا. صوت Opus أفضل قليلًا بالحجم نفسه، لكن بعض المشغّلات والأجهزة لا تشغّلها.
+settings-file-format-aac = AAC (.m4a)
+settings-file-format-opus = Opus (.opus)
+settings-no-opus = عندما لا تتوفر الأغنية بصيغة Opus
+settings-no-opus-desc = بعض الأغاني متوفرة بصيغة AAC فقط.
+settings-no-opus-aac = حفظها بصيغة AAC
+settings-no-opus-skip = تخطّيها
+
+## Network
+
+settings-network = الشبكة
+settings-backup-stream = بث احتياطي عند توقف الأغاني
+settings-backup-stream-desc = عند تسجيل الدخول وإيقاف YouTube للأغنية بسبب التحقق من الروبوت (قد يحدث ذلك عند استخدام VPN)، يتم تشغيلها من بث مصاحب للفيديو. يستهلك بيانات أكثر.
+settings-local-network = البحث عن مكبّرات على شبكتك
+settings-local-network-desc = ابحث عن مكبّرات صوت AirPlay وChromecast على شبكتك لتشغيل الموسيقى عليها. قد يطلب جدار الحماية مرة واحدة السماح للتطبيق بالمرور.
+settings-local-network-hint = قد يطلب جدار الحماية السماح للتطبيق بالمرور
+settings-airplay-searching = جارٍ البحث عن مكبّرات…
+settings-speakers-searching-more = جارٍ البحث عن المزيد…
+settings-speakers-none = لم يُعثر على مكبّرات
+settings-backup-stream-prompt-title = توقف التشغيل
+settings-backup-stream-prompt-body = أوقف YouTube هذه الأغنية بسبب التحقق من الروبوت، وهو أمر قد يحدث عند استخدام VPN. يمكن تشغيلها عبر بث احتياطي بدلًا من ذلك، وبما أنه يأتي مع الفيديو فهو يستهلك بيانات أكثر.
+settings-backup-stream-prompt-enable = تشغيل وإعادة المحاولة
+settings-backup-stream-prompt-settings = الإعدادات
+settings-backup-stream-prompt-dismiss = ليس الآن
+settings-proxy = الوكيل
+settings-proxy-use-system = استخدام إعدادات Windows
+settings-proxy-use-system-system = استخدام إعدادات النظام
+settings-proxy-off = بدون وكيل
+settings-proxy-desc = إرسال كل ما يجلبه Aeri عبر وكيل: الأغاني، الكلمات، تسجيل الدخول، والاستماع معًا.
+settings-proxy-windows-uses = نظام Windows مضبوط لاستخدام { $proxy }.
+settings-proxy-windows-none = نظام Windows غير مضبوط لاستخدام وكيل، لذا يتصل Aeri مباشرةً.
+settings-proxy-environment-sets = تعيّن متغيرات البيئة { $proxy }.
+settings-proxy-environment-none = لم يتم ضبط HTTPS_PROXY أو ALL_PROXY، لذا يتصل Aeri مباشرةً.
+settings-windows-proxy = وكيل Windows
+settings-system-proxy = وكيل النظام
+settings-proxy-address = عنوان الوكيل
+settings-address = العنوان
+settings-saved = تم الحفظ
+settings-save = حفظ
+settings-proxy-password-note = يتم حفظ كلمة المرور الموجودة في العنوان في مدير بيانات اعتماد Windows.
+settings-proxy-password-note-system = كلمة المرور في العنوان تُحفظ في حلقة مفاتيح النظام، أو في ملف لا يقرأه سواك إذا تعذّر استخدامها.
+settings-checking = جارٍ التحقق…
+settings-proxy-test-desc = يتحقق من استجابة YouTube Music عبر هذا الإعداد.
+settings-test-connection = اختبار الاتصال
+settings-test = اختبار
+settings-test-working = يعمل: استجاب YouTube Music خلال { $ms } مللي ثانية.
+settings-test-failed = يعذّر الاتصال: { $error }
+# Under the proxy address, when it isn't one.
+settings-proxy-not-an-address = هذا ليس عنوان وكيل، مثل http://127.0.0.1:8080
+settings-proxy-scheme = استخدم عنوان http:// أو socks5://
+settings-proxy-no-host = يحتاج العنوان إلى مضيف
+settings-proxy-no-port = يحتاج العنوان إلى منفذ، مثل :8080
+# After "Didn't connect: ", why the proxy didn't work. { $address } is its host and port.
+settings-proxy-not-answering = لا شيء يستجيب على { $address }. هل الوكيل قيد التشغيل؟
+settings-proxy-timed-out = لم يستجب الوكيل في الوقت المناسب.
+settings-proxy-sign-in-refused = لم يقبل الوكيل اسم المستخدم أو كلمة المرور.
+settings-proxy-not-found = تعذّر العثور على عنوان هذا الوكيل.
+settings-proxy-restart-desc = سيتم تطبيق إعداد الوكيل الجديد بدءًا من التشغيل التالي.
+
+## Storage
+
+settings-cache-cleared = تم مسح التخزين المؤقت: تم تحرير { $size }
+# How much the cache takes up, or a clear freed. { $size } is a number, such as 12 or 1.4.
+settings-size-mb = { $size } ميجابايت
+settings-size-gb = { $size } جيجابايت
+settings-size-under-mb = أقل من 1 ميجابايت
+settings-storage = التخزين
+settings-clearing = جارٍ المسح…
+settings-measuring = جارٍ القياس…
+settings-cache = التخزين المؤقت
+settings-clear-cache = مسح التخزين المؤقت
+
+## Keyboard shortcuts
+
+settings-play-pause = تشغيل / إيقاف مؤقت
+settings-space = مسافة
+settings-next-previous-song = الأغنية التالية / السابقة
+settings-ctrl = Ctrl
+settings-volume-up-down = رفع / خفض مستوى الصوت
+settings-shortcut-seek = الرجوع / التقديم 5 ثوانٍ في الأغنية
+settings-shortcut-like = الإعجاب بالأغنية الحالية، أو إزالة الإعجاب بها
+settings-shortcut-command-palette = لوحة الأوامر: الصفحات, الإعدادات, قوائم التشغيل والإجراءات
+settings-shortcut-open-settings = فتح الإعدادات
+settings-other-keyboard-shortcuts = اختصارات لوحة مفاتيح أخرى داخل التطبيق
+settings-search = بحث
+settings-shortcut-find-in-list = البحث في قائمة أغانٍ
+settings-shift = Shift
+settings-lyrics-and-now-playing = كلمات الأغاني وشاشة قيد التشغيل الآن
+settings-shortcut-queue = إظهار / إخفاء قائمة الانتظار
+settings-shortcut-full-screen = ملء الشاشة في قيد التشغيل الآن: كلمات الأغاني أو الفيديو
+settings-shortcut-video-fill = فيديو بملء الشاشة: ملء الشاشة أو ملاءمتها
+settings-mini-player-on-off = تشغيل / إيقاف المشغّل المصغّر
+settings-back-forward = للخلف / للأمام
+settings-alt = Alt
+settings-shortcut-back-forward-mouse = للخلف / للأمام باستخدام القأرة
+settings-side-buttons = الأزرار الجانبية
+settings-refresh-the-page = تحديث الصفحة
+settings-f5-ctrl-r = F5 / Ctrl + R
+settings-zoom-in-out = تكبير / تصغير
+settings-shortcut-zoom-reset = إعادة مستوى التكبير إلى 100%
+settings-shortcut-leave = الخروج من ملء الشاشة, قيد التشغيل الآن أو التحديد
+settings-esc = Esc
+
+## Updates
+
+settings-updates = التحديثات
+settings-updates-dev-build = تعمل التحديثات فقط في التطبيق المثبّت أو النسخة المحمولة (هذه نسخة تطوير).
+settings-checking-for-updates = جارٍ التحقق من وجود تحديثات…
+settings-up-to-date = لديك أحدث إصدار ({ $version }).
+settings-update-downloading = جارٍ تنزيل { $version }… { $percent }%
+settings-update-ready = الإصدار { $version } جاهز. سيتم تثبيته عند إغلاق Aeri.
+settings-update-available = متوفر الإصدار { $version }. { $step }
+settings-update-failed = يعذّر التحقق من وجود تحديثات: { $error }
+settings-update-rate-limited = { $minutes ->
+    [zero] يحد GitHub من التحقق من التحديثات على شبكتك. أعد المحاولة بعد { $minutes } دقيقة.
+    [one] يحد GitHub من التحقق من التحديثات على شبكتك. أعد المحاولة بعد { $minutes } دقيقة.
+    [two] يحد GitHub من التحقق من التحديثات على شبكتك. أعد المحاولة بعد { $minutes } دقيقتين.
+    [few] يحد GitHub من التحقق من التحديثات على شبكتك. أعد المحاولة بعد { $minutes } دقائق.
+    [many] يحد GitHub من التحقق من التحديثات على شبكتك. أعد المحاولة بعد { $minutes } دقيقة.
+   *[other] يحد GitHub من التحقق من التحديثات على شبكتك. أعد المحاولة بعد { $minutes } دقيقة.
+}
+settings-version = الإصدار { $version }.
+settings-automatic-updates-desc-packaged = التحقق من وجود إصدارات جديدة وإعلامك عند توفر أحدها.
+settings-automatic-updates-desc = تنزيل الإصدارات الجديدة في الخلفية وتثبيتها عند إغلاق التطبيق.
+settings-automatic-updates = التحديثات التلقائية
+settings-update-channel = قناة التحديثات
+settings-nightly = تجريبية (Nightly)
+settings-stable = مستقرة (Stable)
+settings-status = الحالة
+settings-restart-to-update = إعادة التشغيل للتحديث
+settings-download = تنزيل
+settings-check-now = التحقق الآن
+settings-another-copy = نسخة أخرى
+settings-another-copy-desc = تطبيق Aeri مثبّت أيضًا من { $kind }. لإزالة تلك النسخة، شغّل { $cmd }
+# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
+settings-another-copy-deb = حزمة .deb
+settings-another-copy-arch = حزمة Arch
+settings-another-copy-rpm = حزمة .rpm
+settings-whats-new = ما الجديد
+settings-whats-new-in = ما الجديد في { $version }
+
+## About
+
+settings-about-tagline = عميل سريع وأصلي لـ YouTube Music.
+settings-copy = نسخ
+settings-copy-version-tip = انقر نقراً مزدوجاً لنسخ الإصدار
+settings-version-copied = تم نسخ الإصدار
+settings-log-files = ملفات السجل
+settings-log-files-desc = ملف aeri.log لهذا التشغيل وملف aeri.prev.log للتشغيل السابق، لإرفاقهما بتقرير خطأ.
+settings-about-lyrics-sources = Better Lyrics API: LRCLIB وQQ وKuGou وBetter Lyrics TTML
+settings-about-themes-credit = مقتبس من متجر سمات Better Lyrics؛ وتنسب كل بطاقة الفضل إلى منشئيها
+settings-background = الخلفية
+settings-about-background-credit = منفذ منقول من Kawarp، رخصة MIT © Better Lyrics
+settings-fonts-and-icons = الخطوط والأيقونات
+settings-about-fonts-credit = Inter, DM Sans, Google Sans Flex, Figtree, Instrument Sans (SIL OFL 1.1) • Lucide (ISC)
+# { $shown } is { $count } written with its thousands separators.
+settings-downloads-and-counting = { $count ->
+    [zero] لم يتم تنزيل أي عنصر بعد
+    [one] تنزيل واحد والعدد في ازدياد
+    [two] تنزيلان والعدد في ازدياد
+    [few] { $shown } تنزيلات والعدد في ازدياد
+    [many] { $shown } تنزيلًا والعدد في ازدياد
+   *[other] { $shown } تنزيل والعدد في ازدياد
+}
+settings-counting-downloads = جارٍ حساب التنزيلات…

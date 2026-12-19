@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<!-- Not the name people see: Finder shows the one in InfoPlist.strings only when this
+	     is the bundle's file name, which stays ytm-rs.app for copies that update themselves. -->
+	<key>CFBundleDisplayName</key>
+	<string>ytm-rs</string>
+	<key>CFBundleExecutable</key>
+	<string>ytm-rs</string>
+	<key>CFBundleIconFile</key>
+	<string>ytm-rs</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.grapedjuice.ytm-rs</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Aeri</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.music</string>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Recognize song listens to what your Mac plays to find out which song it is.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+</dict>
+</plist>

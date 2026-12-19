@@ -1,0 +1,44 @@
+name: Pull request labels
+
+# pull_request_target lets us label pull requests from forks. Both jobs use the
+# trusted base repository and read pull request data through GitHub.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-labels-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+  # Opening and pushing can each change status, so keep both events in the queue.
+  queue: max
+
+jobs:
+  size:
+    # After area, whatever its outcome: the labeler writes back the whole list of labels it
+    # read when it started, so a size label added while it ran would be dropped.
+    needs: area
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: await require('./.github/scripts/pr-size.cjs')({ github, context })
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        if: ${{ !cancelled() }}
+        with:
+          script: await require('./.github/scripts/pr-triage.cjs')({ github, context })
+
+  area:
+    runs-on: ubuntu-latest
+    steps:
+      # Its rules come from .github/labeler.yml on main.
+      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
