@@ -1730,6 +1730,12 @@ impl Backend {
         let api = &self.api;
         Ok(match target {
             Target::Album(id) => ytm::album(api, id).await.map(|c| (c.title, c.tracks))?,
+            Target::Playlist(id) if crate::local_playlists::is_local(id) => {
+                let c = crate::local_playlists::LocalPlaylists::load(&self.data_dir)
+                    .collection(id)
+                    .ok_or_else(|| anyhow::anyhow!("local playlist not found"))?;
+                (c.title, c.tracks)
+            }
             Target::Playlist(id) if crate::soundcloud::is_playlist(id) => {
                 let sc_id = crate::soundcloud::playlist_id(id).ok_or_else(|| anyhow::anyhow!("invalid SoundCloud playlist id"))?;
                 crate::soundcloud::playlist(&self.http(), sc_id).await.map(|c| (c.title, c.tracks))?
@@ -1771,6 +1777,7 @@ impl Backend {
             }
             Link::Elsewhere(item) => crate::elsewhere::find(api, item, me).await,
             Link::SoundCloud(url) => crate::soundcloud::resolve_url(&self.http(), url).await,
+            Link::TikTok(url) => Ok(Some(LinkTo::Song(crate::tiktok::resolve_link(&self.http(), &self.data_dir, url).await?))),
             Link::Page(_) | Link::Jam(_) | Link::Theme(_) | Link::SpotifyPlaylist(_) => Ok(None),
         }
     }
@@ -1825,7 +1832,11 @@ impl Backend {
                 }
                 Req::Album { id, load } => Resp::Collection { load, c: ytm::album(api, &id).await?, more: false },
                 Req::Playlist { id, load, stream: false } => {
-                    let c = if let Some(sc_id) = crate::soundcloud::playlist_id(&id) {
+                    let c = if crate::local_playlists::is_local(&id) {
+                        crate::local_playlists::LocalPlaylists::load(&self.data_dir)
+                            .collection(&id)
+                            .ok_or_else(|| anyhow::anyhow!("local playlist not found"))?
+                    } else if let Some(sc_id) = crate::soundcloud::playlist_id(&id) {
                         crate::soundcloud::playlist(&self.http(), sc_id).await?
                     } else {
                         load_new_playlist(&self.new_playlists, &id, std::time::Duration::from_millis(500), || ytm::playlist(api, &id, me, None)).await?
@@ -1833,7 +1844,12 @@ impl Backend {
                     Resp::Collection { load, c, more: false }
                 }
                 Req::Playlist { id, load, stream: true } => {
-                    if let Some(sc_id) = crate::soundcloud::playlist_id(&id) {
+                    if crate::local_playlists::is_local(&id) {
+                        let c = crate::local_playlists::LocalPlaylists::load(&self.data_dir)
+                            .collection(&id)
+                            .ok_or_else(|| anyhow::anyhow!("local playlist not found"))?;
+                        Resp::Collection { load, c, more: false }
+                    } else if let Some(sc_id) = crate::soundcloud::playlist_id(&id) {
                         let c = crate::soundcloud::playlist(&self.http(), sc_id).await?;
                         Resp::Collection { load, c, more: false }
                     } else {
@@ -1882,7 +1898,7 @@ impl Backend {
                     None => return Ok(None),
                 },
                 Req::SongRating { video_id, round } => {
-                    if crate::soundcloud::is_track(&video_id) {
+                    if crate::soundcloud::is_track(&video_id) || crate::tiktok::is_track(&video_id) {
                         return Ok(Some(Resp::SongRating { video_id, round, rating: None }));
                     }
                     let rating = match tokio::time::timeout(std::time::Duration::from_secs(10), ytm::song_rating(api, &video_id)).await {
@@ -1969,7 +1985,7 @@ impl Backend {
                     }
                 }
                 Req::Comments { video_id } => {
-                    if crate::soundcloud::is_track(&video_id) {
+                    if crate::soundcloud::is_track(&video_id) || crate::tiktok::is_track(&video_id) {
                         return Ok(Some(Resp::CommentsPage { token: format!("video:{video_id}"), page: Some(serde_json::json!({ "commentsOff": true })) }));
                     }
                     let page = ytm::comments(api, &video_id, me).await.map(|p| p.unwrap_or_else(|| serde_json::json!({ "commentsOff": true })));
@@ -1981,6 +1997,9 @@ impl Backend {
                 Req::Related { video_id, generation, epoch } => {
                     if api.epoch() != epoch {
                         return Ok(None);
+                    }
+                    if crate::tiktok::is_track(&video_id) {
+                        return Ok(Some(Resp::Related { generation, epoch, shelves: Some(Vec::new()) }));
                     }
                     if let Some(sc_id) = crate::soundcloud::track_id(&video_id) {
                         let shelves = crate::soundcloud::related(&self.http(), sc_id).await.map(|tracks| {
@@ -2035,14 +2054,14 @@ impl Backend {
                     Resp::CommentsPage { token, page: page.ok() }
                 }
                 Req::Segments { video_id } => {
-                    if crate::soundcloud::is_track(&video_id) {
+                    if crate::soundcloud::is_track(&video_id) || crate::tiktok::is_track(&video_id) {
                         return Ok(Some(Resp::Segments { video_id, segments: Vec::new() }));
                     }
                     let segments = crate::sponsorblock::segments(&self.http(), &video_id).await?;
                     Resp::Segments { video_id, segments }
                 }
                 Req::Heatmap { video_id } => {
-                    if crate::soundcloud::is_track(&video_id) {
+                    if crate::soundcloud::is_track(&video_id) || crate::tiktok::is_track(&video_id) {
                         return Ok(None);
                     }
                     let heatmap = crate::heatmap::fetch(&self.http(), &video_id).await.map_err(|e| format!("{e:#}"));
@@ -2091,6 +2110,9 @@ impl Backend {
                     Resp::Art { key, art }
                 }
                 Req::Radio { seed, song_of, smart, mix, ask } => {
+                    if crate::tiktok::is_track(&seed) {
+                        return Ok(Some(Resp::Radio { seed, tracks: Vec::new(), smart, ask }));
+                    }
                     if let Some(sc_id) = crate::soundcloud::track_id(&seed) {
                         let tracks = crate::soundcloud::related(&self.http(), sc_id).await?;
                         return Ok(Some(Resp::Radio { seed, tracks, smart, ask }));
@@ -3295,7 +3317,7 @@ impl Backend {
     }
 
     fn spawn_report_play(&self, id: String, generation: u64) {
-        if crate::soundcloud::is_track(&id) {
+        if crate::soundcloud::is_track(&id) || crate::tiktok::is_track(&id) {
             return;
         }
         let this = self.clone();
@@ -3481,6 +3503,9 @@ impl Backend {
     /// disk, or a stream URL to download from (`places`).
     /// `head_only`: for a prefetch, so a source's file is fetched no further than its start.
     async fn find_stream(&self, video_id: &str, ask: Option<&crate::sources::Song>, head_only: bool, cancel: ytdlp::Cancel<'_>) -> anyhow::Result<Found> {
+        if let Some(vid) = crate::tiktok::video_id(video_id) {
+            return Ok(Found::Saved(crate::tiktok::open_stream(&self.http(), &self.data_dir, vid, cancel).await?));
+        }
         // (A source whose file of it stopped, or wasn't it, lately is passed over in `open_from_sources`.)
         let ask = ask.filter(|_| !crate::soundcloud::is_track(video_id) && crate::sources::enabled());
         for place in places(ask.is_some(), self.audio_cache.load(Ordering::Relaxed) > 0) {

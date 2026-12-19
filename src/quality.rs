@@ -77,6 +77,8 @@ pub enum Origin {
     Source { name: String },
     /// SoundCloud stream.
     SoundCloud,
+    /// TikTok audio clip.
+    TikTok,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,6 +166,7 @@ impl StreamInfo {
             Origin::Cached { premium: true } => crate::tr!("ui-audio-origin-cached-premium").to_owned(),
             Origin::Source { name } => crate::tr!("ui-audio-origin-source", name = name.as_str()),
             Origin::SoundCloud => crate::tr!("ui-audio-origin-soundcloud").to_owned(),
+            Origin::TikTok => crate::tr!("ui-audio-origin-tiktok").to_owned(),
         }
     }
 }

@@ -342,6 +342,7 @@ pub enum Action {
     /// Keep a playlist downloaded (its songs, and those that join it), or stop.
     KeepDownloaded(String, bool),
     NewPlaylist(Vec<Track>),
+    NewLocalPlaylist(Vec<Track>),
     ImportSoundCloud,
     EditPlaylist,
     /// Save one of your playlist's sort orders to it: (playlist id, what to send).
@@ -397,6 +398,7 @@ enum Dialog {
     /// `query` narrows the list down to the playlists whose names have its words.
     PickPlaylist { tracks: Vec<Track>, query: String, ticks: dialogs::Ticks },
     NewPlaylist { title: String, tracks: Vec<Track> },
+    NewLocalPlaylist { title: String, tracks: Vec<Track> },
     ImportSoundCloud { url: String },
     /// `thumbs`: its cover now; `cover`: what Save does to it.
     EditPlaylist { id: String, title: String, description: String, privacy: Option<String>, thumbs: Vec<crate::model::Thumb>, cover: Option<NewCover> },
@@ -754,6 +756,8 @@ pub struct App {
     sc_playlists: Vec<Card>,
     /// Auto-save the next loaded SoundCloud playlist (triggered by Add SoundCloud playlist).
     sc_auto_save: bool,
+    /// Local playlists stored on disk (can mix SoundCloud, YouTube, and TikTok tracks).
+    local_playlists: crate::local_playlists::LocalPlaylists,
     /// Playlists kept at the top of the sidebar and Library › Playlists, last pinned first.
     pinned: Vec<String>,
     /// Playlists left out of the sidebar, still in Library › Playlists to show again.
@@ -1387,6 +1391,7 @@ impl App {
         let hotkeys = hotkeys::State::new(backend.data_dir());
         let (pinned_a, pinned_b) = distinct_pins(pinned(get("pinned_a"), get("pinned_a_name")), pinned(get("pinned_b"), get("pinned_b_name")));
         let sc_playlists = crate::soundcloud::load_saved_playlists(backend.data_dir());
+        let local_playlists = crate::local_playlists::LocalPlaylists::load(backend.data_dir());
         let mut app = Self {
             backend,
             audio,
@@ -1509,6 +1514,7 @@ impl App {
             sidebar_cache: None,
             sc_playlists,
             sc_auto_save: false,
+            local_playlists,
             pinned: get("pinned_playlists").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
             hidden: get("hidden_playlists").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
             resume: get("resume_points").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
@@ -2047,7 +2053,7 @@ impl App {
         self.online_wait = ONLINE_WAIT_FIRST;
         self.reset_search();
         // A page still looked up from a link isn't the newest place to go any more.
-        self.link_pending.take_if(|l| matches!(l, Link::Resolve(_) | Link::SongArtist { .. } | Link::Elsewhere(_) | Link::SoundCloud(_)));
+        self.link_pending.take_if(|l| matches!(l, Link::Resolve(_) | Link::SongArtist { .. } | Link::Elsewhere(_) | Link::SoundCloud(_) | Link::TikTok(_)));
         self.settings_query.clear();
         self.xfer.page_shown(&self.page);
         if let Some(id) = self.page_list().map(str::to_owned) {
@@ -2158,6 +2164,13 @@ impl App {
         self.sc_playlists.retain(|c| !matches!(&c.target, Target::Playlist(p) if p == id));
         if self.sc_playlists.len() != before {
             crate::soundcloud::save_saved_playlists(self.backend.data_dir(), &self.sc_playlists);
+        }
+    }
+
+    /// Refresh the open in-memory collection view for a local playlist after edits.
+    pub(super) fn sync_local_playlist_view(&mut self, id: &str) {
+        if let Some(c) = self.local_playlists.collection(id) {
+            self.lists.put_local(c);
         }
     }
 

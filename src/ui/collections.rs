@@ -73,6 +73,10 @@ impl App {
 
     /// Opening an album or playlist page: loaded unless a copy from the last few minutes is kept.
     pub(super) fn visit_list(&mut self, id: &str, album: bool) {
+        if crate::local_playlists::is_local(id) {
+            self.sync_local_playlist_view(id);
+            return;
+        }
         if let Some(s) = self.lists.visit(id, album, std::time::Instant::now()) {
             self.start_load(s);
         }
@@ -83,6 +87,15 @@ impl App {
     /// Music adds none if it has some already, and the listener is asked (issue #339).
     /// `done`: the Add to playlist dialog's Done adds them.
     pub(super) fn add_to_playlist(&mut self, playlist_id: String, tracks: &[Track], duplicates: Duplicates, done: bool) {
+        if crate::local_playlists::is_local(&playlist_id) {
+            let dir = self.backend.data_dir().to_path_buf();
+            self.local_playlists.add_tracks(&dir, &playlist_id, tracks);
+            self.sync_local_playlist_view(&playlist_id);
+            if !done {
+                self.toast(crate::tr!("status-added-playlists", count = 1));
+            }
+            return;
+        }
         self.lists.added(&playlist_id, tracks);
         self.sync_card_count(&playlist_id);
         // Kept downloaded: they're downloaded at once, as liked songs are. Turned on and not
@@ -130,14 +143,29 @@ impl App {
         if added.is_empty() && removed.is_empty() {
             return;
         }
-        // Single removal with no additions keeps its Undo toast.
-        if added.is_empty() && removed.len() == 1 {
-            if let Some(id) = removed.into_iter().next() {
+        let dir = self.backend.data_dir().to_path_buf();
+        let (local_add, yt_add): (Vec<String>, Vec<String>) = added.into_iter().partition(|id| crate::local_playlists::is_local(id));
+        let (local_rem, yt_rem): (Vec<String>, Vec<String>) = removed.into_iter().partition(|id| crate::local_playlists::is_local(id));
+
+        for id in &local_add {
+            self.local_playlists.add_tracks(&dir, id, tracks);
+            self.sync_local_playlist_view(id);
+        }
+        for id in &local_rem {
+            if let Some(t) = tracks.first() {
+                self.local_playlists.remove_track(&dir, id, &t.id);
+                self.sync_local_playlist_view(id);
+            }
+        }
+
+        // Single YouTube removal with no additions keeps its Undo toast.
+        if local_add.is_empty() && local_rem.is_empty() && yt_add.is_empty() && yt_rem.len() == 1 {
+            if let Some(id) = yt_rem.into_iter().next() {
                 self.untick(id, &tracks[0]);
             }
             return;
         }
-        for id in &added {
+        for id in &yt_add {
             if tracks.len() == 1 && self.removal_pending(id, &tracks[0].id) {
                 self.undo();
             } else {
@@ -145,11 +173,13 @@ impl App {
                 self.add_to_playlist(id.clone(), tracks, Duplicates::Ask, true);
             }
         }
-        for id in &removed {
+        for id in &yt_rem {
             let taken = self.take_track_from_playlist(id, &tracks[0]);
             self.backend.request(Req::RemoveFromPlaylist { items: super::undo::items(&taken), playlist_id: id.clone() });
         }
-        let msg = match (added.len(), removed.len()) {
+        let total_added = local_add.len() + yt_add.len();
+        let total_removed = local_rem.len() + yt_rem.len();
+        let msg = match (total_added, total_removed) {
             (a, 0) => crate::tr!("status-added-playlists", count = a),
             (0, r) => crate::tr!("status-removed-playlists", count = r),
             _ => crate::tr!("status-playlists-updated").to_owned(),
@@ -198,15 +228,28 @@ impl App {
     }
 
     /// The listener's playlists songs can be added to, pinned ones first, that `query` matches.
-    pub(super) fn playlists_to_add_to(&self, query: &str) -> Vec<Card> {
-        let cards = self.library.as_ref().map_or(&[][..], |l| &l.playlists[..]);
-        pinned_first(&self.pinned, cards, 0..cards.len())
+    /// Local playlists always appear (for SoundCloud, YouTube, and TikTok tracks); YouTube
+    /// playlists only appear when signed in and all `tracks` are YouTube tracks.
+    pub(super) fn playlists_to_add_to(&self, query: &str, tracks: &[Track]) -> Vec<Card> {
+        let mut out: Vec<Card> = self
+            .local_playlists
+            .cards()
             .into_iter()
-            .map(|i| &cards[i])
-            .filter(|c| matches!(&c.target, Target::Playlist(id) if id.starts_with("PL")))
             .filter(|c| query.trim().is_empty() || super::find::has_words(&c.title, query))
-            .cloned()
-            .collect()
+            .collect();
+        let all_yt = tracks.iter().all(|t| !crate::soundcloud::is_track(&t.id) && !crate::tiktok::is_track(&t.id));
+        if self.logged_in && all_yt {
+            let cards = self.library.as_ref().map_or(&[][..], |l| &l.playlists[..]);
+            out.extend(
+                pinned_first(&self.pinned, cards, 0..cards.len())
+                    .into_iter()
+                    .map(|i| &cards[i])
+                    .filter(|c| matches!(&c.target, Target::Playlist(id) if id.starts_with("PL")))
+                    .filter(|c| query.trim().is_empty() || super::find::has_words(&c.title, query))
+                    .cloned(),
+            );
+        }
+        out
     }
 
     /// The sidebar's and Library's playlist cards ("Suko • 4 tracks") count what YouTube

@@ -1882,7 +1882,7 @@ mod tests {
 /// An album from another service only opens its page, which a new page drops (`App::go`).
 fn plays(link: &Link) -> bool {
     match link {
-        Link::Song { .. } | Link::SoundCloud(_) => true,
+        Link::Song { .. } | Link::SoundCloud(_) | Link::TikTok(_) => true,
         Link::Elsewhere(item) => !item.album(),
         _ => false,
     }

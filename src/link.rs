@@ -24,6 +24,8 @@ pub enum Link {
     SpotifyPlaylist(String),
     /// A SoundCloud track, playlist, or artist URL.
     SoundCloud(String),
+    /// A TikTok video URL, played directly via yt-dlp.
+    TikTok(String),
 }
 
 /// The first link in `text`.
@@ -53,6 +55,24 @@ fn parse_one(word: &str) -> Option<Link> {
     let (host, path) = address.split_once('/')?;
     let host = host.to_ascii_lowercase();
     let host = host.strip_prefix("www.").or(host.strip_prefix("m.")).unwrap_or(&host);
+    // Direct TikTok video and photo slideshow links play the post's own audio instead of searching YouTube.
+    let tiktok_parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let tiktok_video = match (host, tiktok_parts.as_slice()) {
+        // Normalize `/photo/<id>` slideshows to `/video/<id>` so yt-dlp extracts their audio-only MP3 stream.
+        ("tiktok.com", [user, "video" | "photo", id]) if user.starts_with('@') && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) => {
+            Some(format!("https://www.tiktok.com/{user}/video/{id}"))
+        }
+        ("tiktok.com", ["t", code]) if (4..=32).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric()) => {
+            Some(format!("https://www.tiktok.com/t/{code}/"))
+        }
+        ("vm.tiktok.com" | "vt.tiktok.com", [code]) if (4..=32).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric()) => {
+            Some(format!("https://{host}/{code}/"))
+        }
+        _ => None,
+    };
+    if let Some(url) = tiktok_video {
+        return Some(Link::TikTok(url));
+    }
     if let Some(link) = crate::elsewhere::parse(host, path, query) {
         return Some(link);
     }

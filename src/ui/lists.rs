@@ -258,6 +258,17 @@ impl Lists {
         }
     }
 
+    /// Insert or replace a locally stored playlist directly without a network load.
+    pub fn put_local(&mut self, c: Collection) {
+        let id = c.id.clone();
+        self.running.remove(&id);
+        let at = Some(Instant::now());
+        match self.opened.iter_mut().find(|o| o.c.id == id) {
+            Some(o) => *o = Opened { c, load: 0, at, complete: true },
+            None => self.opened.insert(0, Opened { c, load: 0, at, complete: true }),
+        }
+    }
+
     /// An album or playlist (or a playlist's first page) came in; `keep`: the lists not to
     /// drop for room (the page on screen, what's playing). Only the load under way counts:
     /// one from before a sign-in change or a deletion is dropped (`None`).

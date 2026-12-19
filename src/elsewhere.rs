@@ -481,13 +481,14 @@ mod tests {
 
     #[test]
     fn tiktok_links() {
-        assert_eq!(item("https://www.tiktok.com/@scout2015/video/6718335390845095173?is_from_webapp=1&sender_device=pc"), Some(Item::TikTokVideo { user: "scout2015".into(), id: "6718335390845095173".into() }));
-        assert_eq!(item("https://m.tiktok.com/@some.one_2/video/6718335390845095173"), Some(Item::TikTokVideo { user: "some.one_2".into(), id: "6718335390845095173".into() }));
+        assert_eq!(crate::link::parse("https://www.tiktok.com/@scout2015/video/6718335390845095173?is_from_webapp=1&sender_device=pc"), Some(Link::TikTok("https://www.tiktok.com/@scout2015/video/6718335390845095173".into())));
+        assert_eq!(crate::link::parse("https://m.tiktok.com/@some.one_2/video/6718335390845095173"), Some(Link::TikTok("https://www.tiktok.com/@some.one_2/video/6718335390845095173".into())));
+        assert_eq!(crate::link::parse("https://www.tiktok.com/@some.one_2/photo/6718335390845095173?is_from_webapp=1"), Some(Link::TikTok("https://www.tiktok.com/@some.one_2/video/6718335390845095173".into())));
         assert_eq!(item("https://www.tiktok.com/music/Never-Gonna-Give-You-Up-6705100960446122754?lang=en"), Some(Item::TikTokSound("Never Gonna Give You Up".into())));
         assert_eq!(item("https://www.tiktok.com/music/%E5%A4%9C%E3%81%AB%E9%A7%86%E3%81%91%E3%82%8B-6812345678901234567"), Some(Item::TikTokSound("夜に駆ける".into())));
-        assert_eq!(item("https://vm.tiktok.com/ZMabc123/"), Some(Item::Short("https://vm.tiktok.com/ZMabc123/".into())));
-        assert_eq!(item("https://vt.tiktok.com/ZSabc123"), Some(Item::Short("https://vt.tiktok.com/ZSabc123/".into())));
-        assert_eq!(item("https://www.tiktok.com/t/ZTabc123/"), Some(Item::Short("https://www.tiktok.com/t/ZTabc123/".into())));
+        assert_eq!(crate::link::parse("https://vm.tiktok.com/ZMabc123/"), Some(Link::TikTok("https://vm.tiktok.com/ZMabc123/".into())));
+        assert_eq!(crate::link::parse("https://vt.tiktok.com/ZSabc123"), Some(Link::TikTok("https://vt.tiktok.com/ZSabc123/".into())));
+        assert_eq!(crate::link::parse("https://www.tiktok.com/t/ZTabc123/"), Some(Link::TikTok("https://www.tiktok.com/t/ZTabc123/".into())));
     }
 
     #[test]

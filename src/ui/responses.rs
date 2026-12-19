@@ -894,6 +894,7 @@ impl App {
                 let ids = ids.map(|mut ids| {
                     self.lists.correct_playlists_with(&video_id, &mut ids);
                     ids.retain(|id| !self.removal_pending(id, &video_id));
+                    ids.extend(self.local_playlists.playlists_with(&video_id));
                     ids
                 });
                 if let Some(Dialog::PickPlaylist { tracks, ticks, .. }) = &mut self.dialog

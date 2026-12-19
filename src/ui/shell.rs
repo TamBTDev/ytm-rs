@@ -794,7 +794,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
     let list_h = (ui.available_height() - bottom_h).max(0.0);
     let bars = if t > 0.0 { egui::scroll_area::ScrollBarVisibility::AlwaysHidden } else { egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded };
     ui.allocate_ui(vec2(ui.available_width(), list_h), |ui| {
-        if !app.logged_in && app.sc_playlists.is_empty() {
+        if !app.logged_in && app.sc_playlists.is_empty() && app.local_playlists.lists.is_empty() {
             // The Library page asks itself (all but Downloads, which needs no account): two
             // prompts side by side would be one too many.
             if matches!(&p, Page::Library(tab) if *tab != LibTab::Downloads) {
@@ -851,10 +851,11 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         // No taller than the room left, however low the window.
         egui::ScrollArea::vertical().id_salt("sidebar-pl").auto_shrink(false).min_scrolled_height(0.0).scroll_bar_visibility(bars).show(ui, |ui| {
             // Last launch's list until the library arrives, plus locally saved SoundCloud playlists.
+            let local_cards = app.local_playlists.cards();
             let yt_playlists = if app.logged_in {
                 match app.library.as_ref().map(|l| &l.playlists).or(app.sidebar_cache.as_ref()) {
                     Some(list) => list.as_slice(),
-                    None if app.sc_playlists.is_empty() => {
+                    None if app.sc_playlists.is_empty() && local_cards.is_empty() => {
                         // The spinner animates every frame: give up on a request that never answered.
                         if app.library_requested.elapsed() < std::time::Duration::from_secs(20) {
                             ui.horizontal(|ui| {
@@ -877,10 +878,10 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                 &[]
             };
             let merged_playlists: Vec<crate::model::Card>;
-            let playlists: &[crate::model::Card] = if app.sc_playlists.is_empty() {
+            let playlists: &[crate::model::Card] = if local_cards.is_empty() && app.sc_playlists.is_empty() {
                 yt_playlists
             } else {
-                merged_playlists = yt_playlists.iter().chain(app.sc_playlists.iter()).cloned().collect();
+                merged_playlists = local_cards.into_iter().chain(yt_playlists.iter().cloned()).chain(app.sc_playlists.iter().cloned()).collect();
                 &merged_playlists
             };
             // A song dragged out of a list goes into the playlist it's let go on: your own
@@ -894,7 +895,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                 if !ui.is_rect_visible(rect) {
                     continue;
                 }
-                let takes = matches!(&c.target, Target::Playlist(id) if id.starts_with("PL") || id == "LM");
+                let takes = matches!(&c.target, Target::Playlist(id) if id.starts_with("PL") || id == "LM" || crate::local_playlists::is_local(id));
                 let over = if takes { row_drag::target(ui, &mut app.row_drag, rect) } else { None };
                 if let (Some(row_drag::Over::Dropped(t)), Target::Playlist(id)) = (&over, &c.target) {
                     dropped = Some((id.clone(), t.clone()));
@@ -1704,6 +1705,7 @@ fn link_row(ui: &mut Ui, app: &mut App, link: Link) {
                 Link::Elsewhere(_) => (icon::MUSIC, crate::tr!("link-find-song")),
                 Link::SpotifyPlaylist(_) => (icon::UPLOAD, crate::tr!("link-transfer-playlist")),
                 Link::SoundCloud(_) => (icon::MUSIC, crate::tr!("link-open")),
+                Link::TikTok(_) => (icon::MUSIC, crate::tr!("link-play-song")),
             };
             let line = matches!(link, Link::Song { .. }).then(|| preview.and_then(Result::err).map_or(hint, String::as_str));
             // With a line under it, as tall as with its song.

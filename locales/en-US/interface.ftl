@@ -2,6 +2,8 @@
 
 ui-try-again = Try again
 ui-new-playlist = New playlist
+ui-new-local-playlist = New local playlist
+ui-local-playlist = Local playlist
 ui-play = Play
 ui-play-all = Play all
 ui-pause = Pause
@@ -39,6 +41,7 @@ ui-audio-origin-cached-premium = Premium stream, kept on disk
 # $name: what one of the listener's own audio sources calls itself.
 ui-audio-origin-source = From { $name }
 ui-audio-origin-soundcloud = SoundCloud
+ui-audio-origin-tiktok = TikTok
 ui-audio-more = Click for song info
 ui-duration = Duration
 ui-duration-seconds = { $seconds } sec

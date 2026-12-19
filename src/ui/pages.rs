@@ -563,7 +563,7 @@ fn select_pill(ui: &mut Ui, sel: &mut Selection, page: &Page) {
 fn selectable<'a>(app: &'a App, page: &Page) -> Option<(&'a [Track], bool)> {
     match page {
         Page::Album(id) | Page::Playlist(id) => {
-            app.opened(id).map(|o| &o.c).map(|c| (c.tracks.as_slice(), app.logged_in && c.owned && !c.is_album))
+            app.opened(id).map(|o| &o.c).map(|c| (c.tracks.as_slice(), (app.logged_in || crate::local_playlists::is_local(id)) && c.owned && !c.is_album))
         }
         Page::Library(LibTab::Songs) => app.opened(super::LIKED_MUSIC).map(|o| (o.c.tracks.as_slice(), false)),
         Page::Library(LibTab::Saved) => app.opened(super::LIBRARY_SONGS).map(|o| (o.c.tracks.as_slice(), false)),
@@ -1614,7 +1614,8 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
     }
     ui.add_space(18.0);
     // Your own playlist's cover opens Edit playlist, where its picture changes too.
-    let editable = app.logged_in && !is_album && c.owned && !matches!(id, "LM" | "SE");
+    let is_local = crate::local_playlists::is_local(id);
+    let editable = (app.logged_in || is_local) && !is_album && c.owned && !matches!(id, "LM" | "SE");
     let preview = is_album && !c.thumbs.is_empty();
     ui.horizontal_top(|ui| {
         let (img, img_resp) = ui.allocate_exact_size(Vec2::splat(232.0), if editable || preview { Sense::click() } else { Sense::hover() });
@@ -1752,7 +1753,7 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                         acts.push(Action::DownloadMany(Some(target.clone()), c.title.clone(), o.complete.then(|| tracks.clone())));
                     }
                     // Only your own playlists can be edited or deleted (mixes and others' playlists can't).
-                    let own = app.logged_in && !auto && !is_album && c.owned;
+                    let own = (app.logged_in || is_local) && !auto && !is_album && c.owned;
                     // In the sidebar (a playlist in the library), or left out of it.
                     let in_sidebar = !is_album && app.library.as_ref().is_some_and(|l| l.playlists.iter().any(|card| card.target == target));
                     let hidden = in_sidebar.then(|| app.hidden.iter().any(|h| h == id));
@@ -1815,10 +1816,10 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
     });
     ui.add_space(26.0);
     let number = |i: usize, t: &Track| is_album.then(|| t.track_nr.map_or(i + 1, |n| n as usize));
-    let own = app.logged_in && c.owned && !is_album;
+    let own = (app.logged_in || is_local) && c.owned && !is_album;
     // Only with all of it here and no load that would bring the old order back.
     // And in the custom order, not one of YouTube Music's sorts.
-    let suggest = own && o.complete && !matches!(id, "LM" | "SE");
+    let suggest = app.logged_in && !is_local && own && o.complete && !matches!(id, "LM" | "SE");
     let movable = own && o.complete && !app.lists.loading(id) && !matches!(id, "LM" | "SE") && c.sorts.iter().all(|s| !s.on || s.manual);
     list(ui, &rows, &app.liked, tracks, !is_album, number, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable, page: &app.page, own, album: is_album.then_some(c) }, acts);
     if more {
@@ -2320,10 +2321,11 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             let cards: &[Card] = match tab {
                 LibTab::Playlists => {
                     let yt = app.library.as_ref().map_or(&[][..], |l| l.playlists.as_slice());
-                    if app.sc_playlists.is_empty() {
+                    let local_cards = app.local_playlists.cards();
+                    if local_cards.is_empty() && app.sc_playlists.is_empty() {
                         yt
                     } else {
-                        combined_playlists = yt.iter().chain(app.sc_playlists.iter()).cloned().collect();
+                        combined_playlists = local_cards.into_iter().chain(yt.iter().cloned()).chain(app.sc_playlists.iter().cloned()).collect();
                         &combined_playlists
                     }
                 }
@@ -2336,6 +2338,9 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             let mut sign_in = false;
             ui.horizontal(|ui| {
                 if tab == LibTab::Playlists {
+                    if pill(ui, crate::tr!("ui-new-local-playlist"), Some(icon::LIST_PLUS), false).clicked() {
+                        app.actions.push(Action::NewLocalPlaylist(Vec::new()));
+                    }
                     if app.logged_in && pill(ui, crate::tr!("ui-new-playlist"), None, false).clicked() {
                         app.actions.push(Action::NewPlaylist(Vec::new()));
                     }

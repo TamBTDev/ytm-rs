@@ -397,12 +397,16 @@ impl App {
             }
             Action::KeepDownloaded(id, on) => self.keep_downloaded(&id, on),
             Action::AddToPlaylist(tracks) => {
-                if !self.logged_in { return self.toast(crate::tr!("status-sign-in-edit")); }
-                // One song: YouTube Music says which playlists have it, to tick them.
+                let all_yt = tracks.iter().all(|t| !crate::soundcloud::is_track(&t.id) && !crate::tiktok::is_track(&t.id));
                 let ticks = match &tracks[..] {
-                    [t] => {
+                    [t] if self.logged_in && all_yt => {
                         self.backend.request(Req::PlaylistsWith(t.id.clone()));
                         super::dialogs::Ticks::new(super::dialogs::Membership::Asking)
+                    }
+                    [t] => {
+                        let mut ticks = super::dialogs::Ticks::new(super::dialogs::Membership::Asking);
+                        ticks.answered(Some(self.local_playlists.playlists_with(&t.id)));
+                        ticks
                     }
                     _ => super::dialogs::Ticks::new(super::dialogs::Membership::AddOnly),
                 };
@@ -410,6 +414,16 @@ impl App {
             }
             Action::RemoveFromPlaylist(mut rows) => {
                 let Some(c) = self.current_collection().filter(|c| c.owned && !c.is_album) else { return };
+                let playlist = c.id.clone();
+                if crate::local_playlists::is_local(&playlist) {
+                    let dir = self.backend.data_dir().to_path_buf();
+                    if self.local_playlists.remove_rows(&dir, &playlist, &rows) {
+                        self.sync_local_playlist_view(&playlist);
+                        self.selection.clear();
+                        self.toast(crate::tr!("status-removed-playlist"));
+                    }
+                    return;
+                }
                 rows.sort_unstable();
                 rows.dedup();
                 rows.retain(|&i| c.set_ids.get(i).is_some_and(Option::is_some));
@@ -417,7 +431,6 @@ impl App {
                     self.toast(crate::tr!("status-playlist-reload"));
                     return;
                 }
-                let playlist = c.id.clone();
                 self.remove_playlist_rows(playlist, &rows);
             }
             // The row a queued song was played from; one gone meanwhile stays gone.
@@ -436,6 +449,14 @@ impl App {
                 }
                 let Some(c) = self.current_collection().filter(|c| c.owned && !c.is_album && c.tracks.get(from).is_some_and(|t| t.id == id)) else { return };
                 let playlist_id = c.id.clone();
+                if crate::local_playlists::is_local(&playlist_id) {
+                    let dir = self.backend.data_dir().to_path_buf();
+                    if self.local_playlists.move_row(&dir, &playlist_id, from, gap) {
+                        self.selection.clear();
+                        self.sync_local_playlist_view(&playlist_id);
+                    }
+                    return;
+                }
                 match c.move_row(from, gap) {
                     Some((set_id, before)) => {
                         // Picked rows go by number.
@@ -450,6 +471,9 @@ impl App {
                 if self.logged_in { self.dialog = Some(Dialog::NewPlaylist { title: String::new(), tracks }); }
                 else { self.toast(crate::tr!("status-sign-in-create")); }
             }
+            Action::NewLocalPlaylist(tracks) => {
+                self.dialog = Some(Dialog::NewLocalPlaylist { title: String::new(), tracks });
+            }
             Action::ImportSoundCloud => {
                 self.dialog = Some(Dialog::ImportSoundCloud { url: String::new() });
             }
@@ -461,7 +485,11 @@ impl App {
                 // Not a picture picked for an Edit playlist that was closed since: a picker
                 // still open from then writes to the old slot.
                 self.picked_cover = Default::default();
+                let logged_in = self.logged_in;
                 if let Some(c) = self.current_collection().filter(|c| !c.is_album) {
+                    if !logged_in && !crate::local_playlists::is_local(&c.id) {
+                        return self.toast(crate::tr!("status-sign-in-edit"));
+                    }
                     self.dialog = Some(Dialog::EditPlaylist {
                         id: c.id.clone(), title: c.title.clone(), description: c.description.clone().unwrap_or_default(), privacy: None,
                         thumbs: c.thumbs.clone(), cover: None,
@@ -658,6 +686,14 @@ impl App {
             }
             (Link::SoundCloud(_), _) if queue => return self.backend.request(Req::Link { link, to: LinkUse::Queue }),
             (Link::SoundCloud(_), _) => {
+                self.drop_pending_play();
+            }
+            (Link::TikTok(_), _) if queue => {
+                self.toast(crate::tr!("link-finding-song"));
+                return self.backend.request(Req::Link { link, to: LinkUse::Queue });
+            }
+            (Link::TikTok(_), _) => {
+                self.toast(crate::tr!("link-finding-song"));
                 self.drop_pending_play();
             }
             (Link::Resolve(_) | Link::SongArtist { .. }, _) => {}

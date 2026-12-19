@@ -254,7 +254,15 @@ impl App {
             match confirm(ctx, crate::tr!("dialog-delete-playlist-title"), &body, crate::tr!("ui-delete"), crate::tr!("dialog-delete-playlist")) {
                 Some(true) => {
                     self.dialog = None;
-                    self.delete_soon(id);
+                    if crate::local_playlists::is_local(&id) {
+                        let dir = self.backend.data_dir().to_path_buf();
+                        if self.local_playlists.delete(&dir, &id) {
+                            self.leave_playlist(&id);
+                            self.toast(crate::tr!("status-local-playlist-deleted"));
+                        }
+                    } else {
+                        self.delete_soon(id);
+                    }
                 }
                 Some(false) => self.dialog = None,
                 None => {}
@@ -322,6 +330,7 @@ impl App {
         let heading = match &dialog {
             Dialog::PickPlaylist { .. } => crate::tr!("ui-add-playlist"),
             Dialog::NewPlaylist { .. } => crate::tr!("ui-new-playlist"),
+            Dialog::NewLocalPlaylist { .. } => crate::tr!("dialog-new-local-playlist"),
             Dialog::ImportSoundCloud { .. } => crate::tr!("dialog-import-soundcloud"),
             Dialog::EditPlaylist { .. } => crate::tr!("dialog-edit-playlist"),
             Dialog::ConfirmDelete { .. } => crate::tr!("dialog-delete-playlist"),
@@ -353,6 +362,7 @@ impl App {
             match &dialog {
                 Dialog::PickPlaylist { .. } => 0,
                 Dialog::NewPlaylist { .. } => 1,
+                Dialog::NewLocalPlaylist { .. } => 11,
                 Dialog::ImportSoundCloud { .. } => 10,
                 Dialog::EditPlaylist { .. } => 2,
                 Dialog::ConfirmAddDuplicates { .. } => 3,
@@ -373,7 +383,12 @@ impl App {
                 ui.add_space(18.0);
                 match &mut dialog {
                     Dialog::PickPlaylist { tracks, query, ticks } => {
-                        if dialog_row(ui, None, Some(theme::icon::LIST_PLUS), crate::tr!("ui-new-playlist"), None) {
+                        let all_yt = tracks.iter().all(|t| !crate::soundcloud::is_track(&t.id) && !crate::tiktok::is_track(&t.id));
+                        if dialog_row(ui, None, Some(theme::icon::LIST_PLUS), crate::tr!("ui-new-local-playlist"), None) {
+                            self.actions.push(Action::NewLocalPlaylist(tracks.clone()));
+                            done = true;
+                        }
+                        if self.logged_in && all_yt && dialog_row(ui, None, Some(theme::icon::LIST_PLUS), crate::tr!("ui-new-playlist"), None) {
                             self.actions.push(Action::NewPlaylist(tracks.clone()));
                             done = true;
                         }
@@ -381,7 +396,7 @@ impl App {
                         pages::divider(ui);
                         ui.add_space(6.0);
                         let changed = search_field(ui, query, 38.0);
-                        let cards = self.playlists_to_add_to(query);
+                        let cards = self.playlists_to_add_to(query, tracks);
                         ui.add_space(6.0);
                         // A press that started before YouTube said which have the song was
                         // on a box that wasn't ticked yet: its release doesn't untick.
@@ -431,6 +446,23 @@ impl App {
                         let (ok, _, cancel) = dialog_buttons(ui, crate::tr!("ui-create"), None, !title.trim().is_empty(), accent);
                         if (ok || enter) && !title.trim().is_empty() {
                             self.backend.request(Req::CreatePlaylist { title: title.trim().to_owned(), video_ids: tracks.iter().map(|t| t.id.clone()).collect() });
+                            done = true;
+                        }
+                        done |= cancel;
+                    }
+                    Dialog::NewLocalPlaylist { title, tracks } => {
+                        let name = text_field(ui, crate::tr!("dialog-name"), title, false, crate::tr!("dialog-my-playlist"));
+                        if ui.memory(|m| m.focused().is_none()) { name.request_focus(); }
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new(crate::tr!("dialog-local-playlist-desc")).font(theme::regular(12.5)).color(theme::text_faint()));
+                        ui.add_space(24.0);
+                        let enter = name.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let (ok, _, cancel) = dialog_buttons(ui, crate::tr!("ui-create"), None, !title.trim().is_empty(), accent);
+                        if (ok || enter) && !title.trim().is_empty() {
+                            let dir = self.backend.data_dir().to_path_buf();
+                            let created = self.local_playlists.create(&dir, title.trim().to_owned(), tracks.clone());
+                            self.sync_local_playlist_view(&created.id);
+                            self.toast(crate::tr!("status-local-playlist-created"));
                             done = true;
                         }
                         done |= cancel;
@@ -487,11 +519,19 @@ impl App {
                         ui.add_space(26.0);
                         let (ok, _, cancel) = dialog_buttons(ui, crate::tr!("settings-save"), None, !title.trim().is_empty(), accent);
                         if ok {
-                            let cover = cover.as_ref().map(|c| match c {
-                                NewCover::Picked(_, jpeg) => CoverChange::Set(jpeg.to_vec()),
-                                NewCover::Removed => CoverChange::Remove,
-                            });
-                            self.backend.request(Req::EditPlaylist { id: id.clone(), title: title.trim().to_owned(), description: description.clone(), privacy: privacy.clone(), cover });
+                            if crate::local_playlists::is_local(id) {
+                                let dir = self.backend.data_dir().to_path_buf();
+                                if self.local_playlists.edit(&dir, id, title.trim().to_owned(), description.clone()) {
+                                    self.sync_local_playlist_view(id);
+                                    self.toast(crate::tr!("status-local-playlist-updated"));
+                                }
+                            } else {
+                                let cover = cover.as_ref().map(|c| match c {
+                                    NewCover::Picked(_, jpeg) => CoverChange::Set(jpeg.to_vec()),
+                                    NewCover::Removed => CoverChange::Remove,
+                                });
+                                self.backend.request(Req::EditPlaylist { id: id.clone(), title: title.trim().to_owned(), description: description.clone(), privacy: privacy.clone(), cover });
+                            }
                             done = true;
                         }
                         done |= cancel;

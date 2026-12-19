@@ -556,6 +556,42 @@ async fn with_newer<T, F: Future<Output = (Option<SystemTime>, anyhow::Result<T>
 
 /// `cancel`: the stream isn't wanted any more, so a wait for it, or for yt-dlp, ends
 /// (`Cancelled`).
+pub async fn extract_json(http: &reqwest::Client, data_dir: &Path, url: &str, cancel: Cancel<'_>) -> anyhow::Result<Value> {
+    let until = Instant::now() + FETCH_WAIT;
+    let (bin, newer) = ensure(http, data_dir, YTDLP, until, cancel).await?;
+    let url = url.to_owned();
+    let attempt = || {
+        let (bin, url) = (bin.clone(), url.clone());
+        let ran = while_wanted(cancel, move |stop| {
+            let in_place = match in_place(stop) {
+                Ok(held) => held,
+                Err(e) => return (None, Err(e.into())),
+            };
+            let at = modified(&bin);
+            let mut cmd = Command::new(&bin);
+            cmd.args(["--no-playlist", "--no-cache-dir", "--color", "never", "-j"])
+                .args(crate::proxy::ytdlp_args())
+                .arg(&url);
+            crate::proxy::ytdlp_env(&mut cmd);
+            let res = (|| -> anyhow::Result<Value> {
+                let mut running = Running::start(&mut cmd)?;
+                drop(in_place);
+                let Some(out) = running.finish(RUN_LIMIT, stop)? else { return Err(Cancelled.into()) };
+                let err = String::from_utf8_lossy(&out.stderr);
+                if !out.status.success() {
+                    anyhow::bail!("{}", error(&err).trim());
+                }
+                Ok(serde_json::from_slice(&out.stdout)?)
+            })();
+            (at, res)
+        });
+        async move { ran.await.unwrap_or_else(|e| (None, Err(e.into()))) }
+    };
+    with_newer(&bin, newer, until, cancel, attempt).await
+}
+
+/// `cancel`: the stream isn't wanted any more, so a wait for it, or for yt-dlp, ends
+/// (`Cancelled`).
 pub async fn resolve(http: &reqwest::Client, data_dir: &Path, cookie: &str, video_id: &str, format: Format, cancel: Cancel<'_>) -> anyhow::Result<Stream> {
     let until = Instant::now() + FETCH_WAIT;
     let (bin, newer) = ensure(http, data_dir, YTDLP, until, cancel).await?;
