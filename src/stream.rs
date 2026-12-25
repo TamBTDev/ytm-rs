@@ -1847,7 +1847,7 @@ fn parse_mp4_elst(mut head: &[u8]) -> Option<Mp4Elst> {
 const PREDECODE_CHUNK: usize = 8192;
 /// Bounded chunks buffered ahead (~3 s of decoded PCM) so demuxing, H.264 skipping,
 /// and brief network stalls never block the real-time audio callback thread.
-const PREDECODE_CHUNKS: usize = 32;
+const PREDECODE_CHUNKS: usize = 96;
 
 type SeekReq = (u64, Duration, crossbeam_channel::Sender<Result<(), rodio::source::SeekError>>);
 

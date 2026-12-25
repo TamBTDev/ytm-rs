@@ -1529,9 +1529,14 @@ impl Output {
         let default_channels = device.default_output_config().map(|c| c.channels()).unwrap_or(2);
         let wanted = output_channels(default_channels);
         let capped = wanted != default_channels;
+        let buf_size = preferred_buffer_size(&device);
+        let apply_buf = |b: DeviceSinkBuilder| match buf_size {
+            Some(sz) => b.with_buffer_size(sz),
+            None => b,
+        };
         let stereo_sink = if capped {
             std::num::NonZero::new(wanted)
-                .and_then(|n| DeviceSinkBuilder::from_device(device.clone()).ok().map(|b| b.with_channels(n)))
+                .and_then(|n| DeviceSinkBuilder::from_device(device.clone()).ok().map(|b| apply_buf(b).with_channels(n)))
                 .and_then(|b| b.with_error_callback(on_error.clone()).open_sink_or_fallback().ok())
                 .filter(|s| s.config().channel_count().get() == wanted)
         } else {
@@ -1542,7 +1547,7 @@ impl Output {
         }
         let opened = match stereo_sink {
             Some(s) => Ok(s),
-            None => DeviceSinkBuilder::from_device(device).and_then(|b| b.with_error_callback(on_error).open_sink_or_fallback()),
+            None => DeviceSinkBuilder::from_device(device).and_then(|b| apply_buf(b).with_error_callback(on_error).open_sink_or_fallback()),
         };
         let sink = match opened {
             Ok(s) => s,
@@ -1572,7 +1577,14 @@ impl Output {
         status.cast_clock.store(false, Ordering::Relaxed);
         // The channels and sample format say what the device got, should it sound wrong on one (#498).
         let config = sink.config();
-        log::info!("audio: output device {:?} at {} Hz, {} channels, {}", id, rate, config.channel_count(), config.sample_format());
+        log::info!(
+            "audio: output device {:?} at {} Hz, {} channels, {}, buffer {} ms",
+            id,
+            rate,
+            config.channel_count(),
+            config.sample_format(),
+            buffer_ms,
+        );
         self.sink = Some(sink);
         self.device = id;
         true
@@ -1589,9 +1601,25 @@ impl Output {
         }
         let want = match self.remote_target() {
             Some((key, ..)) => Some(key),
-            None => target(card(&self.destination)).and_then(|d| device_id(&d)),
+            None => match card(&self.destination) {
+                None if cfg!(windows) => rodio::cpal::default_host().default_output_device().and_then(|d| device_id(&d)),
+                picked => target(picked).and_then(|d| device_id(&d)),
+            },
         };
         want.is_some() && want != self.device
+    }
+}
+
+/// Request a ~160 ms hardware buffer (clamped to the device's supported range) so
+/// Bluetooth A2DP and shared-mode WASAPI ride out OS scheduling jitter and GPU frame
+/// spikes without audible underruns.
+fn preferred_buffer_size(device: &rodio::cpal::Device) -> Option<rodio::cpal::BufferSize> {
+    let cfg = device.default_output_config().ok()?;
+    let rate = cfg.sample_rate();
+    let target = (rate as u64 * 160 / 1000).clamp(2048, 16384) as u32;
+    match cfg.buffer_size() {
+        rodio::cpal::SupportedBufferSize::Range { min, max } => Some(rodio::cpal::BufferSize::Fixed(target.clamp(*min, *max))),
+        rodio::cpal::SupportedBufferSize::Unknown => Some(rodio::cpal::BufferSize::Fixed(target)),
     }
 }
 
@@ -2041,7 +2069,7 @@ impl Drop for Bridge {
 }
 
 /// How often to look for a new default device while playing.
-const DEVICE_CHECK: Duration = Duration::from_secs(1);
+const DEVICE_CHECK: Duration = Duration::from_secs(3);
 
 /// How long nothing plays before the output device is let go. An open stream counts as
 /// audio playing to the OS (on Windows it keeps the computer from sleeping), even paused.
