@@ -1,0 +1,59 @@
+{
+  "id": "midnight-neon",
+  "name": "Midnight Neon",
+  "creators": ["Aeri"],
+  "blurb": "High-contrast obsidian stage lit by electric cyan and hot magenta neon sweeps.",
+  "source": "Aeri",
+  "accent": "#00f5d4",
+  "background": {
+    "mode": "kawarp",
+    "solid": "#05040a",
+    "np_dim": 0.42,
+    "page_dim": 0.36,
+    "intensity": 0.95,
+    "speed": 1.35,
+    "saturation": 1.7,
+    "reactive": 1.35,
+    "audio_speed": 1.6,
+    "scrim": 0.34,
+    "scrim_gradient": [0.12, 0.66],
+    "overlays": [
+      { "color": "#00f5d4", "alpha": 0.09, "x": 0.14, "y": 0.28, "rx": 0.42, "ry": 0.32 },
+      { "color": "#f15bb5", "alpha": 0.1, "x": 0.86, "y": 0.66, "rx": 0.48, "ry": 0.34 }
+    ]
+  },
+  "lyrics": {
+    "rem": 16,
+    "weight": "bold",
+    "dim_alpha": 0.24,
+    "sung_color": "#ffffff",
+    "glow_color": "#00f5d4",
+    "glow_rem": 0.95,
+    "glow_alpha": 0.72,
+    "sweep_band": ["#00f5d4", "#00bbf9", "#f15bb5", "#9b5de5"],
+    "sweep_band_width": 0.5,
+    "aura": [0.11, 46],
+    "aura_colors": ["#00f5d4", "#f15bb5", "#9b5de5"],
+    "marker_px": [3, 14, 0.72, 18],
+    "marker_colors": ["#00f5d4", "#f15bb5"],
+    "active_glow": [28, 0.07],
+    "active_glow_colors": ["#00f5d4", "#f15bb5"],
+    "past": [[0.18, 1.1]],
+    "upcoming": [[0.58, 0.0], [0.4, 0.3], [0.28, 0.7]],
+    "opacity_transition": { "secs": 0.22 },
+    "blur_transition": { "secs": 0.32 }
+  },
+  "cover": { "radius": 10, "shadow": 0.68, "shadow_blur": 56 },
+  "now_playing": { "title_align": "left", "title_px": 28, "artist_px": 17 },
+  "chrome": { "bar_height": 84, "bar_radius": 14, "bar_margin": [12, 12], "progress_color": "#f15bb5" },
+  "app": {
+    "page_bg": "same",
+    "sidebar": "glass",
+    "bar_alpha": 0.62,
+    "card_radius": 8,
+    "thumb_radius": 5,
+    "panel_radius": 12,
+    "search_radius": 18,
+    "text_dim": "#b3adc9"
+  }
+}

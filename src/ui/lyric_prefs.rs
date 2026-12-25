@@ -4,8 +4,136 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use egui::Color32;
+
 use crate::lyrics::{Line, LyricsSet, Provider, SyncKind};
 use crate::preset::{LyricStyle, Preset, Weight};
+
+/// Color palette override for active sung lyrics.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Hash)]
+pub enum LyricsColor {
+    /// Use the active theme's own lyrics colors.
+    #[default]
+    Theme,
+    /// Luminous gradient derived from the track's cover accent color.
+    Cover,
+    /// Northern lights mint → cyan → violet → pink.
+    Aurora,
+    /// Cyberpunk electric cyan → sky → hot magenta → violet.
+    Neon,
+    /// Warm golden yellow → coral → rose → magenta.
+    Sunset,
+    /// Vivid bright rainbow spectrum.
+    Rainbow,
+}
+
+impl LyricsColor {
+    pub const ALL: [LyricsColor; 6] = [
+        LyricsColor::Theme,
+        LyricsColor::Cover,
+        LyricsColor::Aurora,
+        LyricsColor::Neon,
+        LyricsColor::Sunset,
+        LyricsColor::Rainbow,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            LyricsColor::Theme => "",
+            LyricsColor::Cover => "cover",
+            LyricsColor::Aurora => "aurora",
+            LyricsColor::Neon => "neon",
+            LyricsColor::Sunset => "sunset",
+            LyricsColor::Rainbow => "rainbow",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Self {
+        Self::ALL.into_iter().find(|c| c.key() == key).unwrap_or(LyricsColor::Theme)
+    }
+
+    /// Multi-stop gradient colors for active lyrics. Empty for `Theme`.
+    pub fn stops(self, accent: Color32) -> Vec<Color32> {
+        match self {
+            LyricsColor::Theme => Vec::new(),
+            LyricsColor::Cover => cover_gradient_stops(accent),
+            LyricsColor::Aurora => vec![
+                Color32::from_rgb(0x5e, 0xea, 0xd4),
+                Color32::from_rgb(0x38, 0xbd, 0xf8),
+                Color32::from_rgb(0xa7, 0x8b, 0xfa),
+                Color32::from_rgb(0xf4, 0x72, 0xb6),
+            ],
+            LyricsColor::Neon => vec![
+                Color32::from_rgb(0x00, 0xf5, 0xd4),
+                Color32::from_rgb(0x00, 0xbb, 0xf9),
+                Color32::from_rgb(0xf1, 0x5b, 0xb5),
+                Color32::from_rgb(0x9b, 0x5d, 0xe5),
+            ],
+            LyricsColor::Sunset => vec![
+                Color32::from_rgb(0xfd, 0xe0, 0x47),
+                Color32::from_rgb(0xfb, 0x92, 0x3c),
+                Color32::from_rgb(0xf4, 0x3f, 0x5e),
+                Color32::from_rgb(0xe8, 0x79, 0xf9),
+            ],
+            LyricsColor::Rainbow => vec![
+                Color32::from_rgb(0xff, 0x6b, 0x6b),
+                Color32::from_rgb(0xff, 0xd1, 0x66),
+                Color32::from_rgb(0x06, 0xd6, 0xa0),
+                Color32::from_rgb(0x38, 0xbd, 0xf8),
+                Color32::from_rgb(0xc0, 0x84, 0xfc),
+                Color32::from_rgb(0xf4, 0x72, 0xb6),
+            ],
+        }
+    }
+}
+
+/// Derive 3 luminous gradient stops from a cover accent color by shifting hue on each side.
+fn cover_gradient_stops(accent: Color32) -> Vec<Color32> {
+    let [r, g, b, _] = accent.to_array();
+    let (h, s, l) = rgb_to_hsl(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+    let sat = s.clamp(0.68, 0.95);
+    let lit = l.clamp(0.66, 0.80);
+    vec![
+        hsl_to_color32((h - 32.0).rem_euclid(360.0), sat, (lit + 0.04).min(0.86)),
+        hsl_to_color32(h, sat, lit),
+        hsl_to_color32((h + 38.0).rem_euclid(360.0), sat, (lit + 0.02).min(0.84)),
+    ]
+}
+
+fn rgb_to_hsl(r: f32, g: f32, b: f32) -> (f32, f32, f32) {
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let l = (max + min) * 0.5;
+    let d = max - min;
+    if d < 1e-5 {
+        return (210.0, 0.0, l);
+    }
+    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let mut h = if (max - r).abs() < 1e-5 {
+        (g - b) / d + if g < b { 6.0 } else { 0.0 }
+    } else if (max - g).abs() < 1e-5 {
+        (b - r) / d + 2.0
+    } else {
+        (r - g) / d + 4.0
+    };
+    h *= 60.0;
+    (h, s, l)
+}
+
+fn hsl_to_color32(h: f32, s: f32, l: f32) -> Color32 {
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c * 0.5;
+    let (r, g, b) = match (h / 60.0).floor() as i32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    Color32::from_rgb(((r + m) * 255.0).round() as u8, ((g + m) * 255.0).round() as u8, ((b + m) * 255.0).round() as u8)
+}
 
 /// Offsets are seconds taken off the lyrics clock: positive shows lyrics later.
 pub struct Prefs {
@@ -28,6 +156,8 @@ pub struct Prefs {
     /// The theme whose lyrics look the lyrics take (its fonts, sweep, glow, blur and
     /// breaks), the rest of the app keeping its own. `None`: the theme in use.
     pub look: Option<String>,
+    /// Multi-color / gradient palette for active sung lyrics.
+    pub color: LyricsColor,
 }
 
 /// The range and step of the lyrics text size setting.
@@ -81,6 +211,7 @@ impl Prefs {
             deco_scale: super::shell::load_factor(get("lyric_deco_scale"), DECO_SCALE),
             // A theme since removed: the one in use.
             look: get("lyric_look").map(|id| crate::preset::current_id(&id).to_owned()).filter(|id| crate::preset::all().iter().any(|p| p.id == *id)),
+            color: get("lyric_color").map(|v| LyricsColor::from_key(&v)).unwrap_or_default(),
             song_offsets: get("lyric_song_offsets")
                 .and_then(|s| serde_json::from_str::<HashMap<String, f32>>(&s).ok())
                 .map(|m| m.into_iter().map(|(k, v)| (saved_offset_key(k), v)).collect())
@@ -112,6 +243,7 @@ impl Prefs {
         storage.set_string("lyric_weight", self.weight.map_or("", Weight::key).to_owned());
         storage.set_string("lyric_deco_scale", format!("{:.2}", self.deco_scale));
         storage.set_string("lyric_look", self.look.clone().unwrap_or_default());
+        storage.set_string("lyric_color", self.color.key().to_owned());
         // Sorted, so the same settings always save as the same text (a `HashMap`'s order
         // changes from run to run, which would rewrite the file with nothing changed).
         let offsets: BTreeMap<&String, &f32> = self.song_offsets.iter().collect();

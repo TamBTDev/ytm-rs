@@ -1821,7 +1821,9 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
     // And in the custom order, not one of YouTube Music's sorts.
     let suggest = app.logged_in && !is_local && own && o.complete && !matches!(id, "LM" | "SE");
     let movable = own && o.complete && !app.lists.loading(id) && !matches!(id, "LM" | "SE") && c.sorts.iter().all(|s| !s.on || s.manual);
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique("mixed-source-list"), is_local));
     list(ui, &rows, &app.liked, tracks, !is_album, number, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable, page: &app.page, own, album: is_album.then_some(c) }, acts);
+    ui.data_mut(|d| d.insert_temp(egui::Id::unique("mixed-source-list"), false));
     if more {
         widgets::skeleton_rows(ui, now, 3);
     }
@@ -3822,6 +3824,29 @@ fn settings_lyrics(app: &mut App, ui: &mut Ui) {
                         }
                     }
                 });
+            });
+        });
+        divider(ui);
+        use super::lyric_prefs::LyricsColor;
+        let color_name = |c: LyricsColor| match c {
+            LyricsColor::Theme => tr!("settings-theme-default"),
+            LyricsColor::Cover => tr!("settings-lyrics-color-cover"),
+            LyricsColor::Aurora => tr!("settings-lyrics-color-aurora"),
+            LyricsColor::Neon => tr!("settings-lyrics-color-neon"),
+            LyricsColor::Sunset => tr!("settings-lyrics-color-sunset"),
+            LyricsColor::Rainbow => tr!("settings-lyrics-color-rainbow"),
+        };
+        setting_row(ui, tr!("settings-lyrics-color"), Some(tr!("settings-lyrics-color-desc")), |ui| {
+            let now = app.lyric_prefs.color;
+            let btn = dropdown_button(ui, color_name(now), 180.0, tr!("settings-lyrics-color"));
+            widgets::menu_popup(&btn).show(|ui| {
+                widgets::menu_body(ui, 180.0);
+                for c in LyricsColor::ALL {
+                    if option_row(ui, color_name(c), c == now).clicked() {
+                        app.lyric_prefs.color = c;
+                        ui.close();
+                    }
+                }
             });
         });
         divider(ui);

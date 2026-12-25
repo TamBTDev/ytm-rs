@@ -2368,6 +2368,7 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
         lyrics.unison.hash(&mut h);
         app.theme_id.hash(&mut h);
         app.lyric_prefs.look.hash(&mut h);
+        app.lyric_prefs.color.hash(&mut h);
         // An installed theme replaced by a newer version keeps its id, not its place.
         std::ptr::from_ref(app.lyric_prefs.style(app.look())).hash(&mut h);
         app.roman_only.hash(&mut h);
@@ -2375,7 +2376,18 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
         trans.hash(&mut h);
         h.finish()
     };
-    let own = karaoke::Own { scale: app.lyric_prefs.text_scale, weight: app.lyric_prefs.weight, deco_scale: app.lyric_prefs.deco_scale, size: None, anchor: None, padding: None, ink: None, follow: false, active_row: false };
+    let own = karaoke::Own {
+        scale: app.lyric_prefs.text_scale,
+        weight: app.lyric_prefs.weight,
+        deco_scale: app.lyric_prefs.deco_scale,
+        size: None,
+        anchor: None,
+        padding: None,
+        ink: None,
+        follow: false,
+        active_row: false,
+        color: app.lyric_prefs.color,
+    };
     let fullscreen = app.fullscreen;
     let glass_chip = app.look().app.glass.instrumental;
     let quick_scroll = app.quick_lyric_scroll;

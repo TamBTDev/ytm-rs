@@ -2946,24 +2946,59 @@ impl Backend {
     }
 
     async fn fetch_lyrics(&self, t: &Track) -> LyricsSet {
-        let artist = t.artist_line();
-        let (bare_song, main_artist) = ytm::lyrics_names(t);
-        let query = lyrics::Query {
-            video_id: &t.id,
-            song: &t.title,
-            artist: &artist,
-            album: t.album.as_ref().map(|a| a.name.as_str()),
-            duration: match t.duration.or_else(|| crate::downloads::duration(&t.id)) {
-                Some(d) => Some(d),
-                None => self.stream_duration(&t.id).await,
-            },
-            bare_song: &bare_song,
-            main_artist: &main_artist,
+        let external = crate::soundcloud::is_track(&t.id) || crate::tiktok::is_track(&t.id);
+        let duration = match t.duration.or_else(|| crate::downloads::duration(&t.id)) {
+            Some(d) => Some(d),
+            None => self.stream_duration(&t.id).await,
         };
-        let mut set = self.lyrics.fetch(&query, ytm::lyrics(&self.api, &t.id)).await.unwrap_or_else(|e| {
-            log::warn!("lyrics failed: {e:#}");
-            LyricsSet { incomplete: true, ..Default::default() }
-        });
+        let mut set = if external {
+            let (primary, fallback) = clean_external_lyrics_query(t);
+            let q1 = lyrics::Query {
+                video_id: &t.id,
+                song: &primary.0,
+                artist: &primary.1,
+                album: None,
+                duration,
+                bare_song: &primary.0,
+                main_artist: &primary.1,
+            };
+            let first = self.lyrics.fetch(&q1, async { Ok(None) }).await.unwrap_or_else(|e| {
+                log::warn!("lyrics failed: {e:#}");
+                LyricsSet { incomplete: true, ..Default::default() }
+            });
+            if first.sources.is_empty()
+                && let Some(alt) = fallback
+            {
+                let q2 = lyrics::Query {
+                    video_id: &t.id,
+                    song: &alt.0,
+                    artist: &alt.1,
+                    album: None,
+                    duration,
+                    bare_song: &alt.0,
+                    main_artist: &alt.1,
+                };
+                self.lyrics.fetch(&q2, async { Ok(None) }).await.unwrap_or(first)
+            } else {
+                first
+            }
+        } else {
+            let artist = t.artist_line();
+            let (bare_song, main_artist) = ytm::lyrics_names(t);
+            let query = lyrics::Query {
+                video_id: &t.id,
+                song: &t.title,
+                artist: &artist,
+                album: t.album.as_ref().map(|a| a.name.as_str()),
+                duration,
+                bare_song: &bare_song,
+                main_artist: &main_artist,
+            };
+            self.lyrics.fetch(&query, ytm::lyrics(&self.api, &t.id)).await.unwrap_or_else(|e| {
+                log::warn!("lyrics failed: {e:#}");
+                LyricsSet { incomplete: true, ..Default::default() }
+            })
+        };
         // Dev hook: YTM_LYRICS_FAIL=<source key>[,<key>…] makes those sources come back empty.
         if let Ok(fail) = std::env::var("YTM_LYRICS_FAIL") {
             set.sources.retain(|l| !fail.split(',').any(|k| k.trim() == l.provider.key()));
@@ -5388,6 +5423,153 @@ fn saved_lyrics_current(saved: &LyricsSet, age: Option<std::time::Duration>, net
         && !saved.incomplete
         && !saved.sources.iter().any(|l| l.provider.is_unison() && l.unison.is_none())
         && (!netease_on || saved.sources.iter().any(|l| l.provider.is_netease()))
+}
+
+/// Clean a SoundCloud or TikTok track title and uploader into a `(song, artist)` pair for
+/// lyrics lookup, plus an optional swapped fallback when the title has `"A - B"` and it's
+/// ambiguous which side is the song vs. the artist.
+fn clean_external_lyrics_query(t: &Track) -> ((String, String), Option<(String, String)>) {
+    let uploader = t.artist_line();
+    let cleaned = clean_external_title(&t.title);
+    let raw_song = if cleaned.is_empty() { t.title.trim().to_owned() } else { cleaned };
+
+    // Split on " - ", " – ", or " — " when both halves are meaningful.
+    let split = [" - ", " – ", " — "].iter().find_map(|sep| {
+        let (l, r) = raw_song.split_once(sep)?;
+        let (l, r) = (l.trim(), r.trim());
+        (!l.is_empty() && !r.is_empty()).then_some((l, r))
+    });
+
+    if let Some((left, right)) = split {
+        let ul = uploader.to_lowercase();
+        let ll = left.to_lowercase();
+        let rl = right.to_lowercase();
+        // If left looks like the uploader (e.g. "Artist - Song"), song is right and artist is left.
+        if !ul.is_empty() && (ll == ul || ul.contains(&ll) || ll.contains(&ul)) {
+            return ((right.to_owned(), left.to_owned()), Some((left.to_owned(), right.to_owned())));
+        }
+        // If right looks like the uploader (e.g. "Song - Artist"), song is left and artist is right.
+        if !ul.is_empty() && (rl == ul || ul.contains(&rl) || rl.contains(&ul)) {
+            return ((left.to_owned(), right.to_owned()), Some((right.to_owned(), left.to_owned())));
+        }
+        // Otherwise try "Song - Artist" vs "Artist - Song": try (left, right) first and fall back to (right, left).
+        return ((left.to_owned(), right.to_owned()), Some((right.to_owned(), left.to_owned())));
+    }
+
+    ((raw_song, uploader), None)
+}
+
+fn clean_external_title(title: &str) -> String {
+    // 1. Cut trailing pipe/double-slash metadata ("Song | Nhạc Chill", "Song || Remix").
+    let mut s = title.trim();
+    for sep in [" || ", " | ", " // ", "｜"] {
+        if let Some((head, _)) = s.split_once(sep) {
+            let head = head.trim();
+            if !head.is_empty() {
+                s = head;
+            }
+        }
+    }
+
+    // 2. Strip #hashtags and bracketed/parenthetical noise tags.
+    let mut out = String::with_capacity(s.len());
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        // Skip #hashtag tokens.
+        if c == '#' && (i == 0 || chars[i - 1].is_whitespace()) {
+            i += 1;
+            while i < chars.len() && !chars[i].is_whitespace() {
+                i += 1;
+            }
+            continue;
+        }
+        // Check bracketed blocks: [...], 【...】, (...)
+        let close = match c {
+            '[' => Some(']'),
+            '【' => Some('】'),
+            '(' => Some(')'),
+            _ => None,
+        };
+        if let Some(end_ch) = close
+            && let Some(rel) = chars[i + 1..].iter().position(|&ch| ch == end_ch)
+        {
+            let inner: String = chars[i + 1..i + 1 + rel].iter().collect();
+            let drop_block = c != '(' || is_noise_tag(&inner);
+            if drop_block {
+                i += rel + 2;
+                continue;
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+
+    // Collapse repeated whitespace and trim stray trailing punctuation.
+    let mut collapsed = String::with_capacity(out.len());
+    let mut prev_space = false;
+    for ch in out.trim().chars() {
+        if ch.is_whitespace() {
+            if !prev_space {
+                collapsed.push(' ');
+                prev_space = true;
+            }
+        } else {
+            collapsed.push(ch);
+            prev_space = false;
+        }
+    }
+    collapsed.trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '–' | '—' | '|')).to_owned()
+}
+
+fn is_noise_tag(inner: &str) -> bool {
+    let low = inner.to_lowercase();
+    const NOISE: &[&str] = &[
+        "lofi", "lo-fi", "slowed", "reverb", "sped up", "speed up", "nightcore", "remix", "ver", "version",
+        "cover", "demo", "tiktok", "tik tok", "full", "official", "lyric", "audio", "mv", "video", "prod",
+        "ft.", "feat", "mix", "edit", "mashup", "acoustic", "live", "instrumental", "karaoke", "hq", "hd",
+        "bass boosted", "8d", "nhạc", "chill",
+    ];
+    NOISE.iter().any(|k| low.contains(k))
+}
+
+#[cfg(test)]
+mod external_lyrics_tests {
+    use super::*;
+    use crate::model::Link;
+
+    fn track(id: &str, title: &str, artist: &str) -> Track {
+        Track {
+            id: id.into(),
+            title: title.into(),
+            artists: if artist.is_empty() { vec![] } else { vec![Link { name: artist.into(), id: None }] },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn cleans_soundcloud_lofi_pipes_and_hashtags() {
+        let t = track("soundcloud_1", "Nắng Ấm Xa Dần (Lofi Ver.) - Sơn Tùng M-TP | Nhạc Chill #fyp #lofi", "Lofi Channel");
+        let (primary, fallback) = clean_external_lyrics_query(&t);
+        assert_eq!(primary, ("Nắng Ấm Xa Dần".into(), "Sơn Tùng M-TP".into()));
+        assert_eq!(fallback, Some(("Sơn Tùng M-TP".into(), "Nắng Ấm Xa Dần".into())));
+    }
+
+    #[test]
+    fn cleans_tiktok_brackets_and_hashtags() {
+        let t = track("tiktok_1", "Glimpse of Us [Slowed + Reverb] (Official Audio) #sad #tiktok", "Joji");
+        let (primary, fallback) = clean_external_lyrics_query(&t);
+        assert_eq!(primary, ("Glimpse of Us".into(), "Joji".into()));
+        assert_eq!(fallback, None);
+    }
+
+    #[test]
+    fn prefers_uploader_match_for_artist_dash_song() {
+        let t = track("soundcloud_2", "Joji - Slow Dancing in the Dark (Remix)", "Joji");
+        let (primary, _) = clean_external_lyrics_query(&t);
+        assert_eq!(primary, ("Slow Dancing in the Dark".into(), "Joji".into()));
+    }
 }
 
 #[cfg(test)]

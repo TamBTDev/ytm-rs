@@ -1307,18 +1307,27 @@ fn index_follows_audio(head: &[u8]) -> bool {
 
 fn decoder_over(mut reader: StreamReader, seekable: bool) -> anyhow::Result<TrackDecoder> {
     let shared = reader.shared.clone();
+    let looking = reader.looking;
+    let wrap = |dec: TrackDecoder| -> TrackDecoder {
+        if looking {
+            dec
+        } else {
+            TrackDecoder::Buffered(Box::new(BufferedSource::new(dec)))
+        }
+    };
     if let Some(starts) = shared.segments.clone() {
         let duration_ms = shared.duration_ms;
-        return match &shared.hls_format {
-            crate::hls::HlsFormat::Adts => Ok(TrackDecoder::Hls(Box::new(crate::hls::HlsSource::new(reader, starts, duration_ms)?))),
-            crate::hls::HlsFormat::Fmp4(init) => Ok(TrackDecoder::Fmp4Hls(Box::new(crate::hls::Fmp4HlsSource::new(reader, starts, init.clone(), duration_ms)?))),
-            crate::hls::HlsFormat::Mp3 => Ok(TrackDecoder::Segmented(Box::new(crate::hls::SegmentedSource::new(reader, starts, None, "audio/mpeg", "mp3", duration_ms)?))),
+        let dec = match &shared.hls_format {
+            crate::hls::HlsFormat::Adts => TrackDecoder::Hls(Box::new(crate::hls::HlsSource::new(reader, starts, duration_ms)?)),
+            crate::hls::HlsFormat::Fmp4(init) => TrackDecoder::Fmp4Hls(Box::new(crate::hls::Fmp4HlsSource::new(reader, starts, init.clone(), duration_ms)?)),
+            crate::hls::HlsFormat::Mp3 => TrackDecoder::Segmented(Box::new(crate::hls::SegmentedSource::new(reader, starts, None, "audio/mpeg", "mp3", duration_ms)?)),
         };
+        return Ok(wrap(dec));
     }
     let size = shared.total;
     if shared.opus {
         let duration_ms = shared.length_ms();
-        return Ok(TrackDecoder::Opus(Box::new(crate::opus::OpusSource::new(reader, size, duration_ms)?)));
+        return Ok(wrap(TrackDecoder::Opus(Box::new(crate::opus::OpusSource::new(reader, size, duration_ms)?))));
     }
     let (feed, own) = (shared.feed, shared.own);
     // A feed's file is probed for what it is: MP3, or AAC in an MP4 whose index may
@@ -1368,7 +1377,8 @@ fn decoder_over(mut reader: StreamReader, seekable: bool) -> anyhow::Result<Trac
         (false, false, _) => builder.with_mime_type("audio/mp4").with_hint("m4a"),
     };
     let dec = builder.build()?;
-    Ok(TrackDecoder::Aac(Mp4Trim::new(dec, elst)))
+    let trimmed = Mp4Trim::new(dec, elst);
+    Ok(wrap(TrackDecoder::Aac(trimmed)))
 }
 
 /// What a file says of itself (`look`).
@@ -1833,8 +1843,171 @@ fn parse_mp4_elst(mut head: &[u8]) -> Option<Mp4Elst> {
     })
 }
 
-/// A song's decoder: rodio's own (AAC, a downloaded .mp3, a podcast feed's MP3, or a file
-/// of one of the user's sources: FLAC, ALAC, WAV) or Opus.
+/// Interleaved f32 samples per pre-decoded chunk (~93 ms at 44.1 kHz stereo).
+const PREDECODE_CHUNK: usize = 8192;
+/// Bounded chunks buffered ahead (~3 s of decoded PCM) so demuxing, H.264 skipping,
+/// and brief network stalls never block the real-time audio callback thread.
+const PREDECODE_CHUNKS: usize = 32;
+
+type SeekReq = (u64, Duration, crossbeam_channel::Sender<Result<(), rodio::source::SeekError>>);
+
+/// Runs a `rodio::Source` on a dedicated background thread and hands pre-decoded PCM
+/// chunks to the audio callback over a lock-free bounded channel.
+pub struct BufferedSource {
+    rx: crossbeam_channel::Receiver<(u64, Vec<f32>)>,
+    seek_tx: crossbeam_channel::Sender<SeekReq>,
+    gen_id: u64,
+    buf: Vec<f32>,
+    pos: usize,
+    eof: bool,
+    channels: rodio::ChannelCount,
+    sample_rate: rodio::SampleRate,
+    duration: Option<Duration>,
+}
+
+impl BufferedSource {
+    pub fn new<S: rodio::Source + Send + 'static>(mut source: S) -> Self {
+        let channels = source.channels();
+        let sample_rate = source.sample_rate();
+        let duration = source.total_duration();
+        let (tx, rx) = crossbeam_channel::bounded::<(u64, Vec<f32>)>(PREDECODE_CHUNKS);
+        let (seek_tx, seek_rx) = crossbeam_channel::bounded::<SeekReq>(1);
+        let _ = std::thread::Builder::new().name("audio-predecode".into()).spawn(move || {
+            let mut gen_id = 0u64;
+            let mut eof = false;
+            loop {
+                while let Ok((next_gen, pos, reply)) = seek_rx.try_recv() {
+                    gen_id = next_gen;
+                    eof = false;
+                    let _ = reply.send(source.try_seek(pos));
+                }
+                if eof {
+                    // Stay alive until dropped or sought back into the track.
+                    match seek_rx.recv() {
+                        Ok((next_gen, pos, reply)) => {
+                            gen_id = next_gen;
+                            eof = false;
+                            let _ = reply.send(source.try_seek(pos));
+                        }
+                        Err(_) => break,
+                    }
+                    continue;
+                }
+                let mut chunk = Vec::with_capacity(PREDECODE_CHUNK);
+                for _ in 0..PREDECODE_CHUNK {
+                    match source.next() {
+                        Some(s) => chunk.push(s),
+                        None => {
+                            eof = true;
+                            break;
+                        }
+                    }
+                }
+                let send_or_seek = |msg: (u64, Vec<f32>), gen_id: &mut u64, eof: &mut bool, source: &mut S| -> bool {
+                    crossbeam_channel::select! {
+                        send(tx, msg) -> res => res.is_ok(),
+                        recv(seek_rx) -> req => match req {
+                            Ok((next_gen, pos, reply)) => {
+                                *gen_id = next_gen;
+                                *eof = false;
+                                let _ = reply.send(source.try_seek(pos));
+                                true
+                            }
+                            Err(_) => false,
+                        }
+                    }
+                };
+                if !chunk.is_empty() && !send_or_seek((gen_id, chunk), &mut gen_id, &mut eof, &mut source) {
+                    return;
+                }
+                // Always send an explicit empty chunk on EOF so the consumer terminates instead of waiting.
+                if eof && !send_or_seek((gen_id, Vec::new()), &mut gen_id, &mut eof, &mut source) {
+                    return;
+                }
+            }
+        });
+        Self {
+            rx,
+            seek_tx,
+            gen_id: 0,
+            buf: Vec::new(),
+            pos: 0,
+            eof: false,
+            channels,
+            sample_rate,
+            duration,
+        }
+    }
+
+    fn refill(&mut self) -> bool {
+        while let Ok((g, chunk)) = self.rx.recv() {
+            if g != self.gen_id {
+                continue;
+            }
+            if chunk.is_empty() {
+                return false;
+            }
+            self.buf = chunk;
+            self.pos = 0;
+            return true;
+        }
+        false
+    }
+}
+
+impl Iterator for BufferedSource {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<f32> {
+        if self.eof {
+            return None;
+        }
+        if self.pos >= self.buf.len() && !self.refill() {
+            self.eof = true;
+            return None;
+        }
+        self.pos += 1;
+        Some(self.buf[self.pos - 1])
+    }
+}
+
+impl rodio::Source for BufferedSource {
+    fn current_span_len(&self) -> Option<usize> {
+        let left = self.buf.len().saturating_sub(self.pos);
+        Some(if left > 0 { left } else { PREDECODE_CHUNK })
+    }
+
+    fn channels(&self) -> rodio::ChannelCount {
+        self.channels
+    }
+
+    fn sample_rate(&self) -> rodio::SampleRate {
+        self.sample_rate
+    }
+
+    fn total_duration(&self) -> Option<Duration> {
+        self.duration
+    }
+
+    fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
+        self.gen_id = self.gen_id.wrapping_add(1);
+        let (reply_tx, reply_rx) = crossbeam_channel::bounded(1);
+        self.seek_tx
+            .send((self.gen_id, pos, reply_tx))
+            .map_err(|_| rodio::source::SeekError::Other(Arc::new(io::Error::other("decoder thread stopped"))))?;
+        let res = reply_rx
+            .recv()
+            .map_err(|_| rodio::source::SeekError::Other(Arc::new(io::Error::other("decoder thread stopped"))))?;
+        self.buf.clear();
+        self.pos = 0;
+        self.eof = false;
+        res
+    }
+}
+
+/// A song's decoder: direct when peeking/warming (`looking`), or pre-decoded on a
+/// background thread (`BufferedSource`) during real playback so the real-time audio
+/// callback never stalls on demuxing, network waits, or CPU spikes.
 pub enum TrackDecoder {
     Aac(Mp4Trim<rodio::Decoder<StreamReader>>),
     /// Boxed: its decoder state is about 11 KB.
@@ -1845,6 +2018,8 @@ pub enum TrackDecoder {
     Fmp4Hls(Box<crate::hls::Fmp4HlsSource>),
     /// Standalone MP3 HLS segments (SoundCloud fallback).
     Segmented(Box<crate::hls::SegmentedSource>),
+    /// Background-buffered decoder for glitch-free real-time playback.
+    Buffered(Box<BufferedSource>),
 }
 
 impl Iterator for TrackDecoder {
@@ -1857,6 +2032,7 @@ impl Iterator for TrackDecoder {
             Self::Hls(d) => d.next(),
             Self::Fmp4Hls(d) => d.next(),
             Self::Segmented(d) => d.next(),
+            Self::Buffered(d) => d.next(),
         }
     }
 }
@@ -1869,6 +2045,7 @@ impl rodio::Source for TrackDecoder {
             Self::Hls(d) => d.current_span_len(),
             Self::Fmp4Hls(d) => d.current_span_len(),
             Self::Segmented(d) => d.current_span_len(),
+            Self::Buffered(d) => d.current_span_len(),
         }
     }
     fn channels(&self) -> rodio::ChannelCount {
@@ -1878,6 +2055,7 @@ impl rodio::Source for TrackDecoder {
             Self::Hls(d) => d.channels(),
             Self::Fmp4Hls(d) => d.channels(),
             Self::Segmented(d) => d.channels(),
+            Self::Buffered(d) => d.channels(),
         }
     }
     fn sample_rate(&self) -> rodio::SampleRate {
@@ -1887,6 +2065,7 @@ impl rodio::Source for TrackDecoder {
             Self::Hls(d) => d.sample_rate(),
             Self::Fmp4Hls(d) => d.sample_rate(),
             Self::Segmented(d) => d.sample_rate(),
+            Self::Buffered(d) => d.sample_rate(),
         }
     }
     fn total_duration(&self) -> Option<Duration> {
@@ -1896,6 +2075,7 @@ impl rodio::Source for TrackDecoder {
             Self::Hls(d) => d.total_duration(),
             Self::Fmp4Hls(d) => d.total_duration(),
             Self::Segmented(d) => d.total_duration(),
+            Self::Buffered(d) => d.total_duration(),
         }
     }
     fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
@@ -1905,6 +2085,7 @@ impl rodio::Source for TrackDecoder {
             Self::Hls(d) => d.try_seek(pos),
             Self::Fmp4Hls(d) => d.try_seek(pos),
             Self::Segmented(d) => d.try_seek(pos),
+            Self::Buffered(d) => d.try_seek(pos),
         }
     }
 }

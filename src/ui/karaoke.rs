@@ -209,6 +209,8 @@ struct Cfg {
     dim_from_agent: bool,
     band: Vec<Color32>,
     band_width: f32,
+    /// Multi-stop horizontal gradient across active sung lyrics (from Settings › Lyrics › Lyrics color).
+    gradient: Vec<Color32>,
     stroke: Option<(f32, Color32)>,
     bg_em: f32,
     instrumental: Instrumental,
@@ -360,6 +362,8 @@ impl Cfg {
         };
         let colour = |c: &str| crate::preset::colour_or(c, accent);
         let ink = own.ink;
+        let gradient = if ink.is_none() { own.color.stops(accent) } else { Vec::new() };
+        let has_grad = !gradient.is_empty();
         Self {
             font: theme::effective_font(&s.font),
             lyric_font: theme::lyric_font_choice(),
@@ -377,7 +381,11 @@ impl Cfg {
             active: ink.unwrap_or_else(|| theme::with_alpha(crate::preset::paint(&s.sung_color, accent), s.active_alpha)),
             ink,
             dim_alpha: s.dim_alpha,
-            glow: ink.unwrap_or_else(|| crate::preset::paint(&s.glow_color, accent)),
+            glow: if has_grad {
+                gradient[gradient.len() / 2]
+            } else {
+                ink.unwrap_or_else(|| crate::preset::paint(&s.glow_color, accent))
+            },
             glow_rem: s.glow_rem,
             scale: s.rest_scale,
             active_scale: s.active_scale.max(0.1),
@@ -420,6 +428,7 @@ impl Cfg {
                 None => s.sweep_band.iter().map(|c| crate::preset::paint(c, accent)).collect(),
             },
             band_width: s.sweep_band_width,
+            gradient,
             stroke: (s.stroke_em > 0.0).then(|| (s.stroke_em * size, ink.unwrap_or_else(|| crate::preset::paint(&s.stroke_color, accent)))),
             bg_em: s.background_em,
             instrumental: s.instrumental,
@@ -1475,11 +1484,24 @@ pub struct Own {
     pub follow: bool,
     /// Light only the row being sung, with its words filling as they are sung (the pill).
     pub active_row: bool,
+    /// Multi-color / gradient override for active sung lyrics.
+    pub color: super::lyric_prefs::LyricsColor,
 }
 
 impl Default for Own {
     fn default() -> Self {
-        Self { scale: 1.0, weight: None, deco_scale: 1.0, size: None, anchor: None, padding: None, ink: None, follow: false, active_row: false }
+        Self {
+            scale: 1.0,
+            weight: None,
+            deco_scale: 1.0,
+            size: None,
+            anchor: None,
+            padding: None,
+            ink: None,
+            follow: false,
+            active_row: false,
+            color: super::lyric_prefs::LyricsColor::Theme,
+        }
     }
 }
 
@@ -3088,6 +3110,12 @@ fn paint_words(
             words.iter().filter(|w| !w.line_synced && !w.bg && (w.pos.y - row).abs() <= 0.5).map(|w| w.start).fold(f64::INFINITY, f64::min)
         })
         .filter(|start| start.is_finite());
+    let (line_l, line_r) = if cfg.gradient.is_empty() {
+        (0.0, 1.0)
+    } else {
+        words.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(l, r), w| (l.min(w.pos.x), r.max(w.pos.x + w.w)))
+    };
+    let line_span = (line_r - line_l).max(1.0);
     for (wi, (w, (quads, wob))) in words.iter().zip(scratch.iter()).enumerate() {
         let wob = *wob;
         let look = word_look(w, lit, cfg);
@@ -3119,7 +3147,8 @@ fn paint_words(
             xf.rect(Rect::from_min_size(pos2(f(w.pos.x), w.pos.y), vec2(w.w * sx, w.h)))
         };
         let mut m = Mesh::with_texture(TextureId::default());
-        let color = theme::with_alpha(tints.0, look.opacity * opacity);
+        let alpha_mul = look.opacity * opacity;
+        let color = theme::with_alpha(tints.0, alpha_mul);
         let mut screen_quads = Vec::with_capacity(quads.len());
         for q in quads {
             let r = xf.rect(q.rect);
@@ -3127,12 +3156,18 @@ fn paint_words(
             let (alpha, cuts) = (|x: f32| ramp.at(x), ramp.cuts());
             if let Some((width, stroke)) = cfg.stroke {
                 // A text stroke: the lit glyph in the stroke's colour around itself.
-                let c = theme::with_alpha(stroke, look.opacity * opacity);
+                let c = theme::with_alpha(stroke, alpha_mul);
                 for d in [vec2(-1.0, 0.0), vec2(1.0, 0.0), vec2(0.0, -1.0), vec2(0.0, 1.0)] {
                     push_quad(&mut m, r.translate(d * width), q.uv, c, alpha, &cuts);
                 }
             }
-            push_quad(&mut m, r, q.uv, color, alpha, &cuts);
+            let glyph_color = if cfg.gradient.is_empty() {
+                color
+            } else {
+                let u = ((q.rect.center().x - line_l) / line_span).clamp(0.0, 1.0);
+                theme::with_alpha(sample_gradient(&cfg.gradient, u), alpha_mul)
+            };
+            push_quad(&mut m, r, q.uv, glyph_color, alpha, &cuts);
             // A coloured band behind the sweep's edge, one stop after another.
             let stops = cfg.band.len();
             if stops > 0 && look.start < cfg.sweep_end.0 - 1e-3 && lit.exit.is_none() && !w.line_synced {
@@ -3148,6 +3183,12 @@ fn paint_words(
             screen_quads.push((r, q.uv, q.letter, q.letters, 1.0));
         }
         if look.glow > 0.05 && look.glow_alpha >= GLOW_INVISIBLE && !dev_off("glow") {
+            let glow_base = if cfg.gradient.is_empty() {
+                lit.glow
+            } else {
+                let u = ((w.pos.x + w.w * 0.5 - line_l) / line_span).clamp(0.0, 1.0);
+                sample_gradient(&cfg.gradient, u)
+            };
             glow.push(GlowJob {
                 key: (key.0, key.1, key.2, wi as u32),
                 quads: screen_quads,
@@ -3157,7 +3198,7 @@ fn paint_words(
                 // In steps, so a fading glow's image can be kept between them.
                 radius: ((look.glow * xf.scale * 4.0).round() / 4.0).max(0.25),
                 pills: Vec::new(),
-                color: theme::with_alpha(lit.glow, look.glow_alpha * look.opacity * opacity),
+                color: theme::with_alpha(glow_base, look.glow_alpha * look.opacity * opacity),
                 look,
                 layer: painter.add(Shape::Noop),
             });
@@ -3166,6 +3207,20 @@ fn paint_words(
             painter.add(Shape::mesh(m));
         }
     }
+}
+
+/// Linearly interpolate across a multi-stop gradient palette at `t` in `0.0..=1.0`.
+fn sample_gradient(stops: &[Color32], t: f32) -> Color32 {
+    if stops.is_empty() {
+        return Color32::WHITE;
+    }
+    if stops.len() == 1 {
+        return stops[0];
+    }
+    let scaled = t.clamp(0.0, 1.0) * (stops.len() - 1) as f32;
+    let i = (scaled.floor() as usize).min(stops.len() - 2);
+    let f = scaled - i as f32;
+    stops[i].lerp_to_gamma(stops[i + 1], f)
 }
 
 /// An instrumental break in a theme's own style: three dots filling in turn, or a ring closing.

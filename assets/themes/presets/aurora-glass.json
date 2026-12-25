@@ -1,0 +1,58 @@
+{
+  "id": "aurora-glass",
+  "name": "Aurora Glass",
+  "creators": ["Aeri"],
+  "blurb": "Northern lights over frosted glass: shifting teal, sky, and violet ambient glows with iridescent karaoke sweeps.",
+  "source": "Aeri",
+  "accent": "#5eead4",
+  "background": {
+    "mode": "kawarp",
+    "solid": "#070b12",
+    "np_dim": 0.62,
+    "page_dim": 0.45,
+    "intensity": 0.78,
+    "speed": 1.15,
+    "saturation": 1.45,
+    "reactive": 1.15,
+    "scrim": 0.24,
+    "scrim_gradient": [0.08, 0.52],
+    "overlays": [
+      { "color": "#5eead4", "alpha": 0.11, "x": 0.16, "y": 0.24, "rx": 0.48, "ry": 0.34 },
+      { "color": "#38bdf8", "alpha": 0.09, "x": 0.52, "y": 0.32, "rx": 0.46, "ry": 0.32 },
+      { "color": "#a78bfa", "alpha": 0.09, "x": 0.84, "y": 0.58, "rx": 0.46, "ry": 0.36 }
+    ]
+  },
+  "lyrics": {
+    "rem": 16,
+    "weight": "semibold",
+    "dim_alpha": 0.28,
+    "glow_color": "#5eead4",
+    "glow_rem": 0.85,
+    "glow_alpha": 0.62,
+    "sweep_band": ["#5eead4", "#38bdf8", "#a78bfa"],
+    "sweep_band_width": 0.45,
+    "aura": [0.1, 42],
+    "aura_colors": ["#5eead4", "#38bdf8", "#a78bfa"],
+    "marker_px": [3, 14, 0.65, 18],
+    "marker_colors": ["#5eead4", "#38bdf8", "#a78bfa"],
+    "active_glow": [24, 0.06],
+    "active_glow_colors": ["#5eead4", "#a78bfa"],
+    "past": [[0.22, 0.9]],
+    "upcoming": [[0.62, 0.0], [0.46, 0.2], [0.34, 0.5]],
+    "opacity_transition": { "secs": 0.26 },
+    "blur_transition": { "secs": 0.35 }
+  },
+  "cover": { "radius": 16, "shadow": 0.58, "shadow_blur": 64 },
+  "now_playing": { "title_align": "left", "title_px": 28, "artist_px": 17 },
+  "chrome": { "bar_height": 86, "bar_radius": 20, "bar_margin": [14, 14], "progress_color": "#5eead4" },
+  "app": {
+    "page_bg": "same",
+    "sidebar": "glass",
+    "bar_alpha": 0.48,
+    "card_radius": 10,
+    "thumb_radius": 6,
+    "panel_radius": 16,
+    "search_radius": 22,
+    "text_dim": "#a8c5d6"
+  }
+}

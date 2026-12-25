@@ -1,0 +1,61 @@
+{
+  "id": "warm-vinyl",
+  "name": "Warm Vinyl",
+  "creators": ["Aeri"],
+  "blurb": "Cozy late-night lounge with a spinning vinyl record, warm amber ambient light, and golden glowing lyrics.",
+  "source": "Aeri",
+  "accent": "#f59e0b",
+  "background": {
+    "mode": "kawarp",
+    "solid": "#120c08",
+    "np_dim": 0.56,
+    "page_dim": 0.48,
+    "intensity": 0.62,
+    "speed": 0.75,
+    "saturation": 1.25,
+    "reactive": 0.85,
+    "scrim": 0.28,
+    "scrim_gradient": [0.1, 0.58],
+    "overlays": [
+      { "color": "#f59e0b", "alpha": 0.1, "x": 0.2, "y": 0.36, "rx": 0.46, "ry": 0.36 },
+      { "color": "#fb7185", "alpha": 0.075, "x": 0.82, "y": 0.58, "rx": 0.44, "ry": 0.34 }
+    ]
+  },
+  "lyrics": {
+    "rem": 16,
+    "weight": "semibold",
+    "dim_alpha": 0.3,
+    "sung_color": "#fff7ed",
+    "glow_color": "#fbbf24",
+    "glow_rem": 0.8,
+    "glow_alpha": 0.58,
+    "sweep_band": ["#fde68a", "#fb923c", "#f43f5e"],
+    "sweep_band_width": 0.42,
+    "aura": [0.09, 38],
+    "aura_colors": ["#fbbf24", "#fb923c"],
+    "past": [[0.26, 0.8]],
+    "upcoming": [[0.64, 0.0], [0.48, 0.15], [0.36, 0.4]],
+    "opacity_transition": { "secs": 0.28 },
+    "blur_transition": { "secs": 0.38 }
+  },
+  "cover": {
+    "shape": "record",
+    "spin_secs": 36,
+    "spin_when_paused": false,
+    "record_details": true,
+    "shadow": 0.6,
+    "shadow_blur": 56
+  },
+  "now_playing": { "title_align": "left", "title_px": 28, "artist_px": 17 },
+  "chrome": { "bar_height": 86, "bar_radius": 18, "bar_margin": [14, 14], "progress_color": "#fbbf24" },
+  "app": {
+    "page_bg": "same",
+    "sidebar": "glass",
+    "bar_alpha": 0.56,
+    "card_radius": 10,
+    "thumb_radius": 6,
+    "panel_radius": 14,
+    "search_radius": 20,
+    "text_dim": "#cbbba8"
+  }
+}

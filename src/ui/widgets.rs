@@ -374,6 +374,94 @@ pub fn title_at_elided(ui: &Ui, pos: Pos2, title: &str, explicit: bool, font: eg
     (r.union(b), elided)
 }
 
+/// Compact pill badge identifying a track's source (`SC`, `TT`, or `YT` in mixed lists).
+#[derive(Clone, Copy)]
+pub struct SourceBadge {
+    label: &'static str,
+    fill: Color32,
+    border: Color32,
+    text: Color32,
+}
+
+const SOURCE_BADGE_W: f32 = 24.0;
+const SOURCE_BADGE_H: f32 = 15.0;
+const SOURCE_BADGE_GAP: f32 = 6.0;
+
+/// Returns the source badge to show for `track_id`, if any.
+/// `SC` and `TT` are always shown; `YT` is shown only when `show_yt` is true (mixed lists).
+pub fn source_badge_for(track_id: &str, show_yt: bool) -> Option<SourceBadge> {
+    let light = theme::light();
+    if crate::soundcloud::is_track(track_id) {
+        Some(if light {
+            SourceBadge {
+                label: "SC",
+                fill: Color32::from_rgba_unmultiplied(234, 88, 12, 36),
+                border: Color32::from_rgba_unmultiplied(234, 88, 12, 115),
+                text: Color32::from_rgb(194, 65, 12),
+            }
+        } else {
+            SourceBadge {
+                label: "SC",
+                fill: Color32::from_rgba_unmultiplied(255, 107, 43, 46),
+                border: Color32::from_rgba_unmultiplied(255, 107, 43, 132),
+                text: Color32::from_rgb(255, 138, 82),
+            }
+        })
+    } else if crate::tiktok::is_track(track_id) {
+        Some(if light {
+            SourceBadge {
+                label: "TT",
+                fill: Color32::from_rgba_unmultiplied(8, 145, 178, 36),
+                border: Color32::from_rgba_unmultiplied(8, 145, 178, 115),
+                text: Color32::from_rgb(14, 116, 144),
+            }
+        } else {
+            SourceBadge {
+                label: "TT",
+                fill: Color32::from_rgba_unmultiplied(37, 244, 238, 40),
+                border: Color32::from_rgba_unmultiplied(37, 244, 238, 122),
+                text: Color32::from_rgb(61, 245, 239),
+            }
+        })
+    } else if show_yt {
+        Some(if light {
+            SourceBadge {
+                label: "YT",
+                fill: Color32::from_rgba_unmultiplied(220, 38, 38, 30),
+                border: Color32::from_rgba_unmultiplied(220, 38, 38, 102),
+                text: Color32::from_rgb(185, 28, 28),
+            }
+        } else {
+            SourceBadge {
+                label: "YT",
+                fill: Color32::from_rgba_unmultiplied(255, 78, 69, 40),
+                border: Color32::from_rgba_unmultiplied(255, 78, 69, 115),
+                text: Color32::from_rgb(255, 120, 112),
+            }
+        })
+    } else {
+        None
+    }
+}
+
+/// Width to reserve after a title for a source badge (including gap).
+pub fn source_badge_reserve(badge: Option<SourceBadge>) -> f32 {
+    if badge.is_some() { SOURCE_BADGE_W + SOURCE_BADGE_GAP } else { 0.0 }
+}
+
+/// Paint a compact rounded source pill immediately after `title_rect`.
+pub fn paint_source_badge(ui: &Ui, badge: SourceBadge, title_rect: Rect, opacity: f32) {
+    let rect = Rect::from_min_size(
+        pos2(title_rect.right() + SOURCE_BADGE_GAP, title_rect.center().y - SOURCE_BADGE_H * 0.5),
+        vec2(SOURCE_BADGE_W, SOURCE_BADGE_H),
+    );
+    let fill = badge.fill.gamma_multiply(opacity);
+    let border = badge.border.gamma_multiply(opacity);
+    let text = badge.text.gamma_multiply(opacity);
+    ui.painter().rect(rect, egui::CornerRadius::same(4), fill, egui::Stroke::new(1.0, border), egui::StrokeKind::Inside);
+    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, badge.label, theme::bold(9.5), text);
+}
+
 /// A song's title, followed by the "E" YouTube Music marks explicit songs with: a square
 /// in the title's own `color` with the E cut out of it, so whatever's behind shows through.
 pub fn title_at(ui: &Ui, pos: Pos2, title: &str, explicit: bool, font: egui::FontId, color: Color32, width: f32) -> Rect {
@@ -2485,7 +2573,13 @@ pub fn track_row_with_artist_links(ui: &mut Ui, t: &Track, o: &RowOpts, video_id
     if marked {
         download_mark(ui, x, if sub.is_some() { cy + 10.0 } else { cy }, opacity);
     }
-    title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(14.5), title_col, title_room);
+    let show_yt = o.queue_remove.is_some() || ui.data(|d| d.get_temp::<bool>(egui::Id::unique("mixed-source-list"))).unwrap_or(false);
+    let badge = source_badge_for(&t.id, show_yt);
+    let badge_reserve = source_badge_reserve(badge);
+    let title_rect = title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(14.5), title_col, (title_room - badge_reserve).max(20.0));
+    if let Some(badge) = badge {
+        paint_source_badge(ui, badge, title_rect, opacity);
+    }
     if let Some(sub) = &sub {
         // Left out, the artists aren't linked either: "M" would find the M of "1M plays".
         let links = if o.album_artists { &[][..] } else { &t.artists[..] };

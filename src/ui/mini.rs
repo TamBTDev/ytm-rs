@@ -2178,6 +2178,7 @@ fn pill_lyrics(app: &mut App, ui: &mut Ui, area: Rect, clip: Rect, now: f64) {
             ink: theme::light().then_some(Color32::BLACK),
             follow: true,
             active_row: true,
+            color: super::lyric_prefs::LyricsColor::Theme,
         },
         fullscreen: false,
         glass_chip: None,
@@ -2227,6 +2228,7 @@ fn card_lyrics(app: &mut App, ui: &mut Ui, area: Rect, open: f32, now: f64) {
         lyrics.unison.hash(&mut h);
         app.theme_id.hash(&mut h);
         app.lyric_prefs.look.hash(&mut h);
+        app.lyric_prefs.color.hash(&mut h);
         // An installed theme replaced by a newer version keeps its id, not its place.
         std::ptr::from_ref(app.lyric_prefs.style(app.look())).hash(&mut h);
         app.roman_only.hash(&mut h);
@@ -2280,6 +2282,7 @@ fn card_lyrics(app: &mut App, ui: &mut Ui, area: Rect, open: f32, now: f64) {
             ink: theme::light().then_some(Color32::BLACK),
             follow: false,
             active_row: false,
+            color: app.lyric_prefs.color,
         },
         fullscreen: false,
         glass_chip: app.look().app.glass.instrumental,
