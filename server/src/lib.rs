@@ -476,17 +476,37 @@ fn clean_track(t: &mut Value) -> bool {
     true
 }
 
-/// 11 letters, digits, `-` or `_`.
+/// Valid track IDs: YouTube (11 chars), SoundCloud (`soundcloud_<digits>`), TikTok (`tiktok_<safe>`).
 fn is_video_id(id: &str) -> bool {
-    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    if id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return true;
+    }
+    if let Some(rest) = id.strip_prefix("soundcloud_") {
+        return !rest.is_empty() && rest.len() <= 20 && rest.bytes().all(|b| b.is_ascii_digit());
+    }
+    if let Some(rest) = id.strip_prefix("tiktok_") {
+        return !rest.is_empty() && rest.len() <= 32 && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    }
+    false
 }
 
-/// An https link to one of the hosts YouTube's pictures come from.
+/// An https link to one of the trusted cover-art CDN hosts (YouTube, SoundCloud, TikTok).
 fn youtube_image(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let ours = |domain: &str| host == domain || host.strip_suffix(domain).is_some_and(|sub| sub.ends_with('.'));
-    host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') && (ours("ytimg.com") || ours("googleusercontent.com") || ours("ggpht.com"))
+    host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        && (ours("ytimg.com")
+            || ours("googleusercontent.com")
+            || ours("ggpht.com")
+            || ours("sndcdn.com")
+            || ours("tiktokcdn.com")
+            || ours("tiktokcdn-us.com")
+            || ours("tiktokcdn-eu.com")
+            || ours("tiktokv.com")
+            || ours("muscdn.com")
+            || ours("ibytedtos.com")
+            || ours("byteimg.com"))
 }
 
 fn stats_stub(env: &Env) -> Result<Stub> {

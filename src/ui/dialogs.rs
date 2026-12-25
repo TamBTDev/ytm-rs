@@ -509,19 +509,26 @@ impl App {
                             }
                             None => {}
                         }
+                        let is_local = crate::local_playlists::is_local(id);
                         ui.add_space(16.0);
                         text_field(ui, crate::tr!("dialog-name"), title, false, crate::tr!("dialog-playlist-name"));
                         ui.add_space(16.0);
                         text_field(ui, crate::tr!("dialog-description"), description, true, crate::tr!("dialog-optional-description"));
-                        ui.add_space(16.0);
-                        field_label(ui, crate::tr!("dialog-visibility"));
-                        privacy_picker(ui, privacy);
+                        if !is_local {
+                            ui.add_space(16.0);
+                            field_label(ui, crate::tr!("dialog-visibility"));
+                            privacy_picker(ui, privacy);
+                        }
                         ui.add_space(26.0);
                         let (ok, _, cancel) = dialog_buttons(ui, crate::tr!("settings-save"), None, !title.trim().is_empty(), accent);
                         if ok {
-                            if crate::local_playlists::is_local(id) {
+                            if is_local {
                                 let dir = self.backend.data_dir().to_path_buf();
-                                if self.local_playlists.edit(&dir, id, title.trim().to_owned(), description.clone()) {
+                                let cover_edit = cover.as_ref().map(|c| match c {
+                                    NewCover::Picked(_, jpeg) => Some(jpeg.as_ref()),
+                                    NewCover::Removed => None,
+                                });
+                                if self.local_playlists.edit(&dir, id, title.trim().to_owned(), description.clone(), cover_edit) {
                                     self.sync_local_playlist_view(id);
                                     self.toast(crate::tr!("status-local-playlist-updated"));
                                 }

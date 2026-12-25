@@ -8,13 +8,47 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::backend::Collection;
-use crate::model::{Card, Target, Track};
+use crate::model::{Card, Target, Thumb, Track};
 
 const FILE: &str = "local-playlists.json";
+const COVERS_DIR: &str = "local-covers";
 const PREFIX: &str = "local_pl_";
 
 pub fn is_local(id: &str) -> bool {
     id.starts_with(PREFIX) && id.len() > PREFIX.len()
+}
+
+/// Path on disk for a local playlist's custom cover JPEG, if `id` is a valid local playlist ID.
+pub fn cover_path(dir: &Path, id: &str) -> Option<std::path::PathBuf> {
+    let valid = is_local(id) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    valid.then(|| dir.join(COVERS_DIR).join(format!("{id}.jpg")))
+}
+
+/// Read the saved custom cover JPEG bytes for a local playlist, if present.
+pub fn load_cover(dir: &Path, id: &str) -> Option<Vec<u8>> {
+    let path = cover_path(dir, id)?;
+    std::fs::read(path).ok()
+}
+
+fn save_cover(dir: &Path, id: &str, jpeg: &[u8]) -> bool {
+    let Some(path) = cover_path(dir, id) else { return false };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let tmp = path.with_extension("jpg.tmp");
+    match std::fs::write(&tmp, jpeg).and_then(|()| std::fs::rename(&tmp, &path)) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!("local_playlists: couldn't save cover for {id}: {e}");
+            false
+        }
+    }
+}
+
+fn remove_cover(dir: &Path, id: &str) {
+    if let Some(path) = cover_path(dir, id) {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 fn new_id() -> String {
@@ -27,14 +61,26 @@ pub struct LocalPlaylist {
     pub title: String,
     #[serde(default)]
     pub description: String,
+    /// Non-zero when a custom cover JPEG is stored in `local-covers/<id>.jpg`;
+    /// incremented on each change to bust the UI image cache.
+    #[serde(default)]
+    pub cover_rev: u32,
     pub tracks: Vec<Track>,
 }
 
 impl LocalPlaylist {
+    fn thumbs(&self) -> Vec<Thumb> {
+        if self.cover_rev > 0 {
+            vec![Thumb { url: format!("{}{}?v={}", crate::images::LOCAL_COVER, self.id, self.cover_rev), width: 600, height: 600 }]
+        } else {
+            self.tracks.first().map(|t| t.thumbs.clone()).unwrap_or_default()
+        }
+    }
+
     pub fn card(&self) -> Card {
         let count = self.tracks.len() as u64;
         let subtitle = format!("{} • {}", crate::tr!("ui-local-playlist"), crate::tr!("status-songs", count = count));
-        let thumbs = self.tracks.first().map(|t| t.thumbs.clone()).unwrap_or_default();
+        let thumbs = self.thumbs();
         Card {
             title: self.title.clone(),
             subtitle,
@@ -47,7 +93,7 @@ impl LocalPlaylist {
     }
 
     pub fn collection(&self) -> Collection {
-        let thumbs = self.tracks.first().map(|t| t.thumbs.clone()).unwrap_or_default();
+        let thumbs = self.thumbs();
         let set_ids = self.tracks.iter().enumerate().map(|(i, t)| Some(format!("{i}:{}", t.id))).collect();
         Collection {
             id: self.id.clone(),
@@ -122,6 +168,7 @@ impl LocalPlaylists {
             id: new_id(),
             title: title.trim().to_owned(),
             description: String::new(),
+            cover_rev: 0,
             tracks: deduped,
         };
         self.lists.insert(0, pl.clone());
@@ -129,10 +176,22 @@ impl LocalPlaylists {
         pl
     }
 
-    pub fn edit(&mut self, dir: &Path, id: &str, title: String, description: String) -> bool {
+    pub fn edit(&mut self, dir: &Path, id: &str, title: String, description: String, cover: Option<Option<&[u8]>>) -> bool {
         let Some(pl) = self.lists.iter_mut().find(|p| p.id == id) else { return false };
         pl.title = title.trim().to_owned();
         pl.description = description.trim().to_owned();
+        match cover {
+            Some(Some(jpeg)) => {
+                if save_cover(dir, id, jpeg) {
+                    pl.cover_rev = pl.cover_rev.saturating_add(1).max(1);
+                }
+            }
+            Some(None) => {
+                remove_cover(dir, id);
+                pl.cover_rev = 0;
+            }
+            None => {}
+        }
         self.save(dir);
         true
     }
@@ -141,6 +200,7 @@ impl LocalPlaylists {
         let before = self.lists.len();
         self.lists.retain(|p| p.id != id);
         if self.lists.len() != before {
+            remove_cover(dir, id);
             self.save(dir);
             true
         } else {
@@ -243,7 +303,7 @@ mod tests {
         assert_eq!(got.tracks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["tiktok_99", "soundcloud_1", "dQw4w9WgXcQ"]);
 
         let mut store = reloaded;
-        assert!(store.edit(&dir, &pl.id, "Renamed".into(), "Desc".into()));
+        assert!(store.edit(&dir, &pl.id, "Renamed".into(), "Desc".into(), None));
         assert!(store.remove_rows(&dir, &pl.id, &[1]));
         assert_eq!(store.get(&pl.id).unwrap().tracks.len(), 2);
         assert!(store.delete(&dir, &pl.id));

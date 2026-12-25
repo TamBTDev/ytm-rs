@@ -4619,6 +4619,15 @@ fn settings_advanced(app: &mut App, ui: &mut Ui) {
                 app.pick_settings_export(ui.ctx());
             }
         });
+        divider(ui);
+        setting_row(ui, tr!("settings-library-backup"), Some(tr!("settings-library-backup-desc")), |ui| {
+            if pill(ui, tr!("settings-import-library"), None, false).clicked() {
+                app.pick_library_import(ui.ctx());
+            }
+            if pill(ui, tr!("settings-export-library"), None, false).clicked() {
+                app.pick_library_export(ui.ctx());
+            }
+        });
     });
 }
 

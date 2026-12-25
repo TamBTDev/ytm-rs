@@ -23,7 +23,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::model::Track;
 
 /// The relay. `YTM_JAM_SERVER` overrides it (e.g. `ws://127.0.0.1:8787` for `wrangler dev`).
-const SERVER: &str = "wss://ytm-rs-jam.grapedjuice.workers.dev";
+const SERVER: &str = "wss://ytm-rs-jam.youncap.workers.dev";
 
 /// Room codes: no 0/O, 1/I/L, so they survive being read out loud.
 pub const ALPHABET: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -347,17 +347,40 @@ fn peer_track(mut t: Track) -> Option<Track> {
     Some(t)
 }
 
-/// 11 letters, digits, `-` or `_`.
+/// Valid track IDs for Jam rooms:
+/// - YouTube video IDs: 11 ASCII alphanumeric / `-` / `_` characters
+/// - SoundCloud track IDs: `soundcloud_<digits>`
+/// - TikTok track IDs: `tiktok_<alphanumeric/_/- >`
 pub fn is_video_id(id: &str) -> bool {
-    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    if id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+        return true;
+    }
+    if let Some(rest) = id.strip_prefix("soundcloud_") {
+        return !rest.is_empty() && rest.len() <= 20 && rest.bytes().all(|b| b.is_ascii_digit());
+    }
+    if let Some(rest) = id.strip_prefix("tiktok_") {
+        return !rest.is_empty() && rest.len() <= 32 && rest.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    }
+    false
 }
 
-/// An https link to one of the hosts YouTube's pictures come from.
+/// An https link to one of the trusted cover-art CDN hosts (YouTube, SoundCloud, TikTok).
 fn youtube_image(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let ours = |domain: &str| host == domain || host.strip_suffix(domain).is_some_and(|sub| sub.ends_with('.'));
-    host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') && (ours("ytimg.com") || ours("googleusercontent.com") || ours("ggpht.com"))
+    host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        && (ours("ytimg.com")
+            || ours("googleusercontent.com")
+            || ours("ggpht.com")
+            || ours("sndcdn.com")
+            || ours("tiktokcdn.com")
+            || ours("tiktokcdn-us.com")
+            || ours("tiktokcdn-eu.com")
+            || ours("tiktokv.com")
+            || ours("muscdn.com")
+            || ours("ibytedtos.com")
+            || ours("byteimg.com"))
 }
 
 #[derive(Deserialize)]
@@ -627,6 +650,12 @@ mod tests {
         }
         assert!(youtube_image("https://lh3.googleusercontent.com/abc=w120"));
         assert!(youtube_image("https://yt3.ggpht.com/abc"));
+        assert!(youtube_image("https://i1.sndcdn.com/artworks-abc-t500x500.jpg"));
+        assert!(youtube_image("https://p16-sign-sg.tiktokcdn.com/obj/cover.jpeg"));
+        assert!(peer_track(song("soundcloud_2382601695", "https://i1.sndcdn.com/a.jpg")).is_some_and(|t| t.thumbs.len() == 1));
+        assert!(peer_track(song("tiktok_7694564193264995604", "https://p16-sign-sg.tiktokcdn.com/a.jpg")).is_some_and(|t| t.thumbs.len() == 1));
+        assert!(peer_track(song("soundcloud_../evil", ok)).is_none());
+        assert!(peer_track(song("tiktok_../evil", ok)).is_none());
         // One bad song drops the whole state, whose index counts its queue.
         let state = |q: Vec<Track>| RoomState { queue: q, vid: "dQw4w9WgXcQ".into(), ..Default::default() };
         assert!(state(vec![song("dQw4w9WgXcQ", ok)]).checked().is_some());

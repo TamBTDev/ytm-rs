@@ -84,6 +84,12 @@ status-resumed-at = Picking up where you left off, at { $time }
 status-settings-exported = Settings exported
 status-settings-export-failed = Couldn't export the settings: { $error }
 status-settings-imported = Settings imported. Restarting…
+status-library-exported = Local library backup exported
+status-library-export-failed = Couldn't export the library backup: { $error }
+status-library-imported = { $count ->
+    [one] Imported 1 playlist
+   *[other] Imported { $count } playlists
+}
 status-settings-not-a-settings-file = That isn't a settings file from this app, or it's damaged. Nothing was changed.
 status-settings-from-newer-app = Those settings are from a newer version of the app. Update it first. Nothing was changed.
 status-settings-file-empty = That settings file has no settings in it. Nothing was changed.

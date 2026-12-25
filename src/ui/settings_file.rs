@@ -17,6 +17,117 @@ const VERSION: u32 = 1;
 /// No file of preferences comes close; a bigger one isn't read.
 pub const MAX_BYTES: u64 = 1 << 20;
 
+const LIBRARY_APP: &str = "Aeri library backup";
+const LIBRARY_VERSION: u32 = 1;
+const MAX_LIBRARY_BYTES: u64 = 16 << 20;
+
+/// Local playlists (mixing YouTube, SoundCloud, and TikTok), saved SoundCloud playlists,
+/// and TikTok track URLs bundled into one portable JSON file for moving between devices.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct LibraryBackup {
+    app: String,
+    version: u32,
+    #[serde(default)]
+    pub local_playlists: Vec<crate::local_playlists::LocalPlaylist>,
+    #[serde(default)]
+    pub soundcloud_playlists: Vec<crate::model::Card>,
+    #[serde(default)]
+    pub tiktok_urls: BTreeMap<String, String>,
+}
+
+/// Export local playlists, saved SoundCloud playlists, and TikTok URLs as pretty JSON.
+pub fn export_library(dir: &std::path::Path) -> String {
+    let local_playlists = crate::local_playlists::LocalPlaylists::load(dir).lists;
+    let soundcloud_playlists = crate::soundcloud::load_saved_playlists(dir);
+    let tiktok_urls: BTreeMap<String, String> = crate::tiktok::load_urls(dir).into_iter().collect();
+    serde_json::to_string_pretty(&LibraryBackup {
+        app: LIBRARY_APP.to_owned(),
+        version: LIBRARY_VERSION,
+        local_playlists,
+        soundcloud_playlists,
+        tiktok_urls,
+    })
+    .unwrap_or_default()
+}
+
+pub fn parse_library(text: &str) -> Result<LibraryBackup, Bad> {
+    let backup: LibraryBackup = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| Bad::NotSettings)?;
+    if backup.app != LIBRARY_APP {
+        return Err(Bad::NotSettings);
+    }
+    if backup.version > LIBRARY_VERSION {
+        return Err(Bad::Newer);
+    }
+    if backup.local_playlists.is_empty() && backup.soundcloud_playlists.is_empty() && backup.tiktok_urls.is_empty() {
+        return Err(Bad::Empty);
+    }
+    Ok(backup)
+}
+
+pub fn read_library(path: &std::path::Path) -> Result<LibraryBackup, Bad> {
+    use std::io::Read;
+    let mut text = String::new();
+    std::fs::File::open(path).and_then(|f| f.take(MAX_LIBRARY_BYTES + 1).read_to_string(&mut text)).map_err(|_| Bad::Unreadable)?;
+    if text.len() as u64 > MAX_LIBRARY_BYTES {
+        return Err(Bad::Unreadable);
+    }
+    parse_library(&text)
+}
+
+/// Merge a library backup into `dir` without overwriting existing playlists on this device.
+/// Returns the total number of playlists imported or updated.
+pub fn import_library(dir: &std::path::Path, backup: LibraryBackup) -> usize {
+    let mut count = 0usize;
+
+    // 1. Merge local playlists by ID (deduplicating tracks inside matching playlists).
+    if !backup.local_playlists.is_empty() {
+        let mut local = crate::local_playlists::LocalPlaylists::load(dir);
+        for incoming in backup.local_playlists {
+            if !crate::local_playlists::is_local(&incoming.id) {
+                continue;
+            }
+            if let Some(existing) = local.lists.iter_mut().find(|p| p.id == incoming.id) {
+                existing.title = incoming.title;
+                existing.description = incoming.description;
+                for track in incoming.tracks {
+                    if !existing.tracks.iter().any(|t| t.id == track.id) {
+                        existing.tracks.push(track);
+                    }
+                }
+            } else {
+                local.lists.push(incoming);
+            }
+            count += 1;
+        }
+        local.save(dir);
+    }
+
+    // 2. Merge saved SoundCloud playlists by target.
+    if !backup.soundcloud_playlists.is_empty() {
+        let mut sc = crate::soundcloud::load_saved_playlists(dir);
+        for card in backup.soundcloud_playlists {
+            if let Some(existing) = sc.iter_mut().find(|c| c.target == card.target) {
+                *existing = card;
+            } else {
+                sc.push(card);
+            }
+            count += 1;
+        }
+        crate::soundcloud::save_saved_playlists(dir, &sc);
+    }
+
+    // 3. Merge TikTok track URLs so imported TikTok songs resolve immediately.
+    if !backup.tiktok_urls.is_empty() {
+        let mut urls = crate::tiktok::load_urls(dir);
+        for (id, url) in backup.tiktok_urls {
+            urls.entry(id).or_insert(url);
+        }
+        crate::tiktok::save_urls(dir, &urls);
+    }
+
+    count
+}
+
 /// The preferences a settings file holds, by their key in the app's saved settings.
 pub const KEYS: &[&str] = &[
     // Playback
@@ -125,6 +236,10 @@ pub enum Picked {
     Export(PathBuf),
     /// A file's preferences, read and checked.
     Import(Result<BTreeMap<String, String>, Bad>),
+    /// Where to export local playlists / SoundCloud playlists / TikTok URLs.
+    ExportLibrary(PathBuf),
+    /// A local library backup, read and checked.
+    ImportLibrary(Result<LibraryBackup, Bad>),
 }
 
 /// A file's preferences, read and checked: no more than a byte past `MAX_BYTES` is read.
@@ -163,6 +278,35 @@ impl App {
         });
     }
 
+    /// Settings › Advanced › Local library backup › Export.
+    pub(super) fn pick_library_export(&self, ctx: &egui::Context) {
+        let (slot, ctx) = (self.settings_file.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let dialog = rfd::FileDialog::new()
+                .set_title(crate::tr!("settings-export-library-title"))
+                .set_file_name("Aeri library backup.json")
+                .add_filter("JSON", &["json"]);
+            if let Some(path) = super::picking(|| dialog.save_file()) {
+                *slot.lock().unwrap() = Some(Picked::ExportLibrary(path));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    /// Settings › Advanced › Local library backup › Import.
+    pub(super) fn pick_library_import(&self, ctx: &egui::Context) {
+        let (slot, ctx) = (self.settings_file.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let dialog = rfd::FileDialog::new()
+                .set_title(crate::tr!("settings-import-library-title"))
+                .add_filter("JSON", &["json"]);
+            if let Some(path) = super::picking(|| dialog.pick_file()) {
+                *slot.lock().unwrap() = Some(Picked::ImportLibrary(read_library(&path)));
+                ctx.request_repaint();
+            }
+        });
+    }
+
     /// Export to, or import from, the file a picker handed over. An import that's
     /// fine is saved and the app starts again with it; anything wrong with the file
     /// changes nothing and says why.
@@ -192,6 +336,29 @@ impl App {
                 self.imported = Some(settings);
                 self.toast(crate::tr!("status-settings-imported"));
                 self.restart(ctx);
+            }
+            Picked::ExportLibrary(path) => {
+                let text = export_library(self.backend.data_dir());
+                match std::fs::write(&path, text) {
+                    Ok(()) => self.toast(crate::tr!("status-library-exported")),
+                    Err(e) => {
+                        log::warn!("library backup: couldn't export: {e}");
+                        self.toast(crate::tr!("status-library-export-failed", error = e.to_string()));
+                    }
+                }
+            }
+            Picked::ImportLibrary(Err(bad)) => self.toast(bad.say()),
+            Picked::ImportLibrary(Ok(backup)) => {
+                let dir = self.backend.data_dir().to_owned();
+                let count = import_library(&dir, backup);
+                self.local_playlists = crate::local_playlists::LocalPlaylists::load(&dir);
+                self.sc_playlists = crate::soundcloud::load_saved_playlists(&dir);
+                for p in &self.local_playlists.lists {
+                    if self.lists.get(&p.id).is_some() {
+                        self.lists.put_local(p.collection());
+                    }
+                }
+                self.toast(crate::tr!("status-library-imported", count = count as u64));
             }
         }
     }
@@ -361,5 +528,59 @@ mod tests {
         let got = read(&path);
         let _ = std::fs::remove_file(&path);
         assert_eq!(got, Err(Bad::Unreadable));
+    }
+
+    #[test]
+    fn library_backup_exports_and_merges_on_import() {
+        let base = std::env::temp_dir().join(format!("ytm-lib-backup-{}", std::process::id()));
+        let src = base.join("src");
+        let dst = base.join("dst");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dst).unwrap();
+
+        let t1 = crate::model::Track { id: "soundcloud_100".into(), title: "SC Track".into(), ..Default::default() };
+        let t2 = crate::model::Track { id: "tiktok_200".into(), title: "TT Track".into(), ..Default::default() };
+        let mut lp = crate::local_playlists::LocalPlaylists::default();
+        lp.lists.push(crate::local_playlists::LocalPlaylist {
+            id: "local_pl_test1".into(),
+            title: "My Mix".into(),
+            description: "Mixed".into(),
+            cover_rev: 0,
+            tracks: vec![t1, t2],
+        });
+        lp.save(&src);
+        let mut urls = std::collections::HashMap::new();
+        urls.insert("200".into(), "https://www.tiktok.com/@a/video/200".into());
+        crate::tiktok::save_urls(&src, &urls);
+
+        let exported = export_library(&src);
+        let parsed = parse_library(&exported).unwrap();
+        assert_eq!(parsed.local_playlists.len(), 1);
+        assert_eq!(parsed.tiktok_urls.get("200").map(String::as_str), Some("https://www.tiktok.com/@a/video/200"));
+
+        // Destination already has another local playlist — import must preserve it and merge.
+        let mut dst_lp = crate::local_playlists::LocalPlaylists::default();
+        dst_lp.lists.push(crate::local_playlists::LocalPlaylist {
+            id: "local_pl_keep".into(),
+            title: "Keep Me".into(),
+            description: String::new(),
+            cover_rev: 0,
+            tracks: Vec::new(),
+        });
+        dst_lp.save(&dst);
+
+        let imported = import_library(&dst, parsed);
+        assert_eq!(imported, 1);
+        let merged = crate::local_playlists::LocalPlaylists::load(&dst);
+        assert_eq!(merged.lists.len(), 2);
+        assert!(merged.get("local_pl_keep").is_some());
+        assert_eq!(merged.get("local_pl_test1").unwrap().tracks.len(), 2);
+        assert_eq!(
+            crate::tiktok::load_urls(&dst).get("200").map(String::as_str),
+            Some("https://www.tiktok.com/@a/video/200")
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

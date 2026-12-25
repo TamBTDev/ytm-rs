@@ -53,11 +53,23 @@ pub fn make_track_id(id: &str) -> String {
 
 // ------------------------------------------------------------------ URL index
 
-fn load_urls(dir: &Path) -> HashMap<String, String> {
+pub fn load_urls(dir: &Path) -> HashMap<String, String> {
     std::fs::read(dir.join(URLS_FILE))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
+}
+
+pub fn save_urls(dir: &Path, map: &HashMap<String, String>) {
+    let path = dir.join(URLS_FILE);
+    let tmp = path.with_extension("json.tmp");
+    let res = serde_json::to_vec(map)
+        .map_err(std::io::Error::other)
+        .and_then(|bytes| std::fs::write(&tmp, bytes))
+        .and_then(|()| std::fs::rename(&tmp, &path));
+    if let Err(e) = res {
+        log::warn!("tiktok: couldn't save URL index: {e}");
+    }
 }
 
 fn remember_url(dir: &Path, id: &str, url: &str) {
@@ -66,15 +78,7 @@ fn remember_url(dir: &Path, id: &str, url: &str) {
         return;
     }
     map.insert(id.to_owned(), url.to_owned());
-    let path = dir.join(URLS_FILE);
-    let tmp = path.with_extension("json.tmp");
-    let res = serde_json::to_vec(&map)
-        .map_err(std::io::Error::other)
-        .and_then(|bytes| std::fs::write(&tmp, bytes))
-        .and_then(|()| std::fs::rename(&tmp, &path));
-    if let Err(e) = res {
-        log::warn!("tiktok: couldn't save URL index: {e}");
-    }
+    save_urls(dir, &map);
 }
 
 fn url_for(dir: &Path, id: &str) -> String {
