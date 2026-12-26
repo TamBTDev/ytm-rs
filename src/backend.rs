@@ -40,6 +40,14 @@ pub enum Req {
     HomeMore(String, bool),
     MoreQuickPicks(String),
     Explore(Vec<String>),
+    /// SoundCloud Discover / Home page for a genre key (e.g. `"all-music"`, `"v-pop"`).
+    SoundCloudHome(String),
+    /// Save & verify a SoundCloud `oauth_token` from WebView sign-in or pasted cookie.
+    SoundCloudSetToken(String),
+    /// Sign out of SoundCloud and remove its stored OAuth token.
+    SoundCloudSignOut,
+    /// Like or unlike a SoundCloud track on the signed-in SoundCloud account.
+    SoundCloudLike { track_id: String, user_id: u64, like: bool },
     /// A Moods & genres category, by its browse params.
     Mood(String),
     Search(String),
@@ -205,6 +213,10 @@ impl Req {
             Req::Home(..) | Req::HomeMore(..) => crate::tr!("settings-home"),
             Req::MoreQuickPicks(_) => crate::tr!("nav-quick-picks"),
             Req::Explore(_) => crate::tr!("nav-explore"),
+            Req::SoundCloudHome(_) => crate::tr!("nav-soundcloud"),
+            Req::SoundCloudSetToken(_) => crate::tr!("login-soundcloud"),
+            Req::SoundCloudSignOut => crate::tr!("settings-sign-out"),
+            Req::SoundCloudLike { .. } => crate::tr!("nav-soundcloud"),
             Req::Mood(_) => crate::tr!("nav-mood-genres"),
             Req::Search(_) | Req::SearchSignedOut(_) | Req::SearchIn { .. } | Req::SearchMore { .. } => crate::tr!("settings-search"),
             Req::Suggest { .. } => crate::tr!("settings-search"),
@@ -616,6 +628,9 @@ pub enum Resp {
     HomeMore(ytm::HomePage),
     QuickPicksMore { seed: String, tracks: Vec<Track> },
     Explore(Explore),
+    SoundCloudHome(crate::soundcloud::SoundCloudHome),
+    SoundCloudAccount(Result<(crate::soundcloud::SoundCloudAccount, Vec<String>), String>),
+    SoundCloudSignedOut,
     Mood(ytm::MoodPage),
     Search(SearchResults),
     /// A search of your library or your uploads (`SearchResults::scope`).
@@ -1430,6 +1445,7 @@ impl Backend {
             .build()?;
         std::fs::create_dir_all(&storage)?;
         let data_dir = storage;
+        crate::soundcloud::init_auth(&data_dir);
         ytdlp::remove_leftover_cookies(&data_dir);
         ytdlp::remove_leftover_unpacked();
         let http = crate::proxy::http();
@@ -1444,6 +1460,22 @@ impl Backend {
         }
         let backend = Self { rt: Arc::new(rt), api, tx, audio, wake, prefetched: Default::default(), staged: Default::default(), current: Default::default(), data_dir, lyrics, translate, jsc, premium: Arc::new(tokio::sync::Mutex::new(Err(None))), hq: Default::default(), audio_cache: Default::default(), audio_cache_writes: Default::default(), backup_stream: Default::default(), clean: Default::default(), visionos_hls: Default::default(), refusals: Default::default(), songs: Default::default(), batch: Default::default(), new_playlists: Default::default() };
         backend.keep_signed_in();
+        if crate::soundcloud::has_auth() {
+            let this = backend.clone();
+            backend.rt.spawn(async move {
+                let http = this.http();
+                if let Ok(acc) = crate::soundcloud::me(&http).await {
+                    let likes: Vec<String> = crate::soundcloud::my_likes(&http, 50)
+                        .await
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|t| t.id)
+                        .collect();
+                    let _ = this.tx.send(Resp::SoundCloudAccount(Ok((acc, likes))));
+                    this.wake();
+                }
+            });
+        }
         Ok(backend)
     }
 
@@ -1807,6 +1839,46 @@ impl Backend {
                     Resp::QuickPicksMore { seed, tracks }
                 }
                 Req::Explore(preferred_artists) => self.explore(&preferred_artists, me).await?,
+                Req::SoundCloudHome(genre) => Resp::SoundCloudHome(crate::soundcloud::discover(&self.http(), &genre).await?),
+                Req::SoundCloudSetToken(raw) => {
+                    let Some(token) = crate::soundcloud::parse_oauth_token(&raw) else {
+                        return Ok(Some(Resp::SoundCloudAccount(Err(crate::tr!("status-soundcloud-invalid-token").to_owned()))));
+                    };
+                    let dir = self.data_dir.clone();
+                    crate::soundcloud::set_oauth_token(&dir, Some(token));
+                    let http = self.http();
+                    match crate::soundcloud::me(&http).await {
+                        Ok(acc) => {
+                            let likes: Vec<String> = crate::soundcloud::my_likes(&http, 50)
+                                .await
+                                .unwrap_or_default()
+                                .into_iter()
+                                .map(|t| t.id)
+                                .collect();
+                            let profile = self.soundcloud_profile();
+                            std::thread::spawn(move || crate::login::forget(&profile));
+                            Resp::SoundCloudAccount(Ok((acc, likes)))
+                        }
+                        Err(e) => {
+                            crate::soundcloud::set_oauth_token(&dir, None);
+                            Resp::SoundCloudAccount(Err(format!("{e:#}")))
+                        }
+                    }
+                }
+                Req::SoundCloudSignOut => {
+                    crate::soundcloud::set_oauth_token(&self.data_dir, None);
+                    let profile = self.soundcloud_profile();
+                    std::thread::spawn(move || crate::login::forget(&profile));
+                    Resp::SoundCloudSignedOut
+                }
+                Req::SoundCloudLike { track_id, user_id, like } => {
+                    if let Some(id) = crate::soundcloud::track_id(&track_id)
+                        && let Err(e) = crate::soundcloud::set_like(&self.http(), user_id, id, like).await
+                    {
+                        log::warn!("soundcloud: set_like({id}, {like}) failed: {e:#}");
+                    }
+                    return Ok(None);
+                }
                 Req::Mood(params) => Resp::Mood(ytm::mood(api, &params, me).await?),
                 Req::Search(query) => self.search(query, me).await?,
                 Req::SearchSignedOut(query) => self.search(query, false).await?,
@@ -4369,6 +4441,10 @@ impl Backend {
     /// Webview profile used by the sign-in window.
     pub fn login_profile(&self) -> PathBuf {
         self.data_dir.join("webview")
+    }
+
+    pub fn soundcloud_profile(&self) -> PathBuf {
+        self.data_dir.join("webview-soundcloud")
     }
 
     /// Report an error from outside the request flow (e.g. the sign-in window).

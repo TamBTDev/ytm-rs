@@ -174,8 +174,8 @@ pub struct HlsSource {
     rate: u32,
     channels: u16,
     samples: Option<SampleBuffer<f32>>,
-    /// Decoded samples (interleaved) not handed out yet, from `pos`.
-    buf: Vec<f32>,
+    /// Decoded samples (interleaved) not handed out yet, from `pos..len`.
+    len: usize,
     pos: usize,
     /// Samples (interleaved) still to drop, up to a seek's target.
     skip: usize,
@@ -204,7 +204,7 @@ impl HlsSource {
             rate,
             channels,
             samples: None,
-            buf: Vec::new(),
+            len: 0,
             pos: 0,
             skip: 0,
             duration: (duration_ms > 0).then(|| Duration::from_millis(duration_ms)),
@@ -260,12 +260,11 @@ impl HlsSource {
                         slot => slot.insert(SampleBuffer::new(cap, spec)),
                     };
                     sb.copy_interleaved_ref(decoded);
-                    self.buf.clear();
-                    self.buf.extend_from_slice(sb.samples());
-                    let drop = self.skip.min(self.buf.len());
+                    self.len = sb.samples().len();
+                    let drop = self.skip.min(self.len);
                     self.skip -= drop;
                     self.pos = drop;
-                    if self.pos < self.buf.len() {
+                    if self.pos < self.len {
                         return true;
                     }
                 }
@@ -280,18 +279,19 @@ impl Iterator for HlsSource {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
-        if self.pos >= self.buf.len() && !self.refill() {
+        if self.pos >= self.len && !self.refill() {
             return None;
         }
+        let sample = self.samples.as_ref()?.samples()[self.pos];
         self.pos += 1;
-        Some(self.buf[self.pos - 1])
+        Some(sample)
     }
 }
 
 impl rodio::Source for HlsSource {
     /// A span per decoded frame, as `OpusSource` does (see there for why it ends).
     fn current_span_len(&self) -> Option<usize> {
-        Some((self.buf.len() - self.pos).max(self.channels as usize))
+        Some(self.len.saturating_sub(self.pos).max(self.channels as usize))
     }
     fn channels(&self) -> rodio::ChannelCount {
         NonZero::new(self.channels).unwrap_or(NonZero::<u16>::MIN)
@@ -315,7 +315,7 @@ impl rodio::Source for HlsSource {
         // Each frame decodes on its own (only the overlap with the one before is lost,
         // 23 ms of a segment's start): decode from the segment's start, drop up to `t`.
         self.decoder.reset();
-        self.buf.clear();
+        self.len = 0;
         self.pos = 0;
         self.skip = ((t - start).max(0.0) * self.rate as f64) as usize * self.channels as usize;
         Ok(())
@@ -399,7 +399,7 @@ pub struct Fmp4HlsSource {
     rate: u32,
     channels: u16,
     samples: Option<SampleBuffer<f32>>,
-    buf: Vec<f32>,
+    len: usize,
     pos: usize,
     skip: usize,
     duration: Option<Duration>,
@@ -441,7 +441,7 @@ impl Fmp4HlsSource {
             rate,
             channels,
             samples: None,
-            buf: Vec::new(),
+            len: 0,
             pos: 0,
             skip: 0,
             duration: (duration_ms > 0).then(|| Duration::from_millis(duration_ms)),
@@ -493,12 +493,11 @@ impl Fmp4HlsSource {
                         slot => slot.insert(SampleBuffer::new(cap, spec)),
                     };
                     sb.copy_interleaved_ref(decoded);
-                    self.buf.clear();
-                    self.buf.extend_from_slice(sb.samples());
-                    let drop = self.skip.min(self.buf.len());
+                    self.len = sb.samples().len();
+                    let drop = self.skip.min(self.len);
                     self.skip -= drop;
                     self.pos = drop;
-                    if self.pos < self.buf.len() {
+                    if self.pos < self.len {
                         return true;
                     }
                 }
@@ -512,17 +511,18 @@ impl Iterator for Fmp4HlsSource {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
-        if self.pos >= self.buf.len() && !self.refill() {
+        if self.pos >= self.len && !self.refill() {
             return None;
         }
+        let sample = self.samples.as_ref()?.samples()[self.pos];
         self.pos += 1;
-        Some(self.buf[self.pos - 1])
+        Some(sample)
     }
 }
 
 impl rodio::Source for Fmp4HlsSource {
     fn current_span_len(&self) -> Option<usize> {
-        Some((self.buf.len() - self.pos).max(self.channels as usize))
+        Some(self.len.saturating_sub(self.pos).max(self.channels as usize))
     }
 
     fn channels(&self) -> rodio::ChannelCount {
@@ -544,7 +544,7 @@ impl rodio::Source for Fmp4HlsSource {
         self.demux = Self::open_demux(&self.init, data).map_err(|e| rodio::source::SeekError::Other(Arc::new(std::io::Error::other(e.to_string()))))?;
         self.seg = k;
         self.decoder.reset();
-        self.buf.clear();
+        self.len = 0;
         self.pos = 0;
         let start = self.starts[k];
         self.skip = ((t - start).max(0.0) * self.rate as f64) as usize * self.channels as usize;

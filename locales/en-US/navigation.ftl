@@ -1,6 +1,14 @@
 ### Navigation, browsing and the library.
 
 nav-explore = Explore
+nav-soundcloud = SoundCloud
+nav-sc-trending = Trending on SoundCloud
+nav-sc-playlists = Featured playlists
+nav-sc-new-hot = New & hot
+nav-sc-likes = Your SoundCloud likes
+nav-sc-stream = From artists you follow
+nav-sc-your-playlists = Your SoundCloud playlists
+nav-sc-saved-playlists = Saved SoundCloud playlists
 nav-library = Library
 nav-library-section = Library › { $tab }
 nav-playlists = Playlists

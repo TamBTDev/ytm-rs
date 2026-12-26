@@ -265,6 +265,7 @@ fn entries(app: &App) -> Vec<Entry> {
             let glyph = match page {
                 Page::Home => icon::HOUSE,
                 Page::Explore => icon::COMPASS,
+                Page::SoundCloud => icon::RADIO,
                 Page::Library(LibTab::Downloads) => icon::DOWNLOAD,
                 _ => icon::LIBRARY,
             };

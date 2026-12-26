@@ -89,6 +89,8 @@ pub use queue::Repeat;
 pub enum Page {
     Home,
     Explore,
+    /// SoundCloud Discover / Charts home page.
+    SoundCloud,
     /// Explore's Show all for new releases: every new album and single.
     NewReleases,
     /// A Moods & genres category, by its browse params.
@@ -158,9 +160,10 @@ pub use mini::{init_pill, set_hwnd as set_mini_hwnd};
 
 /// Settings › General › Window › Open on: the pages the app can start on, as saved and
 /// as listed.
-pub(super) const START_PAGES: [(&str, Page); 11] = [
+pub(super) const START_PAGES: [(&str, Page); 12] = [
     ("home", Page::Home),
     ("explore", Page::Explore),
+    ("soundcloud", Page::SoundCloud),
     ("library", Page::Library(LibTab::Playlists)),
     ("songs", Page::Library(LibTab::Saved)),
     ("liked", Page::Library(LibTab::Songs)),
@@ -175,6 +178,7 @@ pub(super) const START_PAGES: [(&str, Page); 11] = [
 fn start_page_label(page: &Page) -> String {
     match page {
         Page::Explore => crate::tr!("nav-explore").to_owned(),
+        Page::SoundCloud => crate::tr!("nav-soundcloud").to_owned(),
         Page::Library(tab) => crate::tr!("nav-library-section", tab = tab.label()),
         _ => crate::tr!("settings-home").to_owned(),
     }
@@ -666,6 +670,13 @@ pub struct App {
     /// The Home last asked for is a mood's, not the plain feed (kept for the next launch).
     home_mood: bool,
     explore: Option<Explore>,
+    /// SoundCloud Discover / Home feed, selected genre, and optional signed-in account.
+    sc_home: Option<crate::soundcloud::SoundCloudHome>,
+    sc_genre: String,
+    sc_account: Option<crate::soundcloud::SoundCloudAccount>,
+    sc_signing_in: Arc<std::sync::atomic::AtomicBool>,
+    sc_cookie_open: bool,
+    sc_cookie_text: String,
     /// The Moods & genres category last opened.
     mood: Option<crate::ytm::MoodPage>,
     search: Option<SearchResults>,
@@ -1465,6 +1476,12 @@ impl App {
             home_loading: true,
             home_stale: true,
             explore: None,
+            sc_home: None,
+            sc_genre: "all-music".to_owned(),
+            sc_account: None,
+            sc_signing_in: Default::default(),
+            sc_cookie_open: false,
+            sc_cookie_text: String::new(),
             mood: None,
             search: None,
             search_scope: Default::default(),
@@ -1836,6 +1853,7 @@ impl App {
         match std::env::var("YTM_PAGE").as_deref() {
             Ok("home") => app.go(Page::Home),
             Ok("explore") => app.go(Page::Explore),
+            Ok("soundcloud") => app.go(Page::SoundCloud),
             Ok("new-releases") => app.go(Page::NewReleases),
             Ok("library") => app.go(Page::Library(LibTab::Playlists)),
             Ok("artists") => app.go(Page::Library(LibTab::Artists)),
@@ -2066,6 +2084,7 @@ impl App {
                 Some(Req::Home(None, self.home_videos))
             }
             Page::Explore => Some(Req::Explore(self.preferred_artist_ids())),
+            Page::SoundCloud => Some(Req::SoundCloudHome(self.sc_genre.clone())),
             // Explore's own list: asked for only when opened without it (a restart, a link).
             Page::NewReleases if self.explore.is_none() => Some(Req::Explore(self.preferred_artist_ids())),
             Page::Mood(p) if self.mood.as_ref().is_none_or(|m| &m.params != p) => Some(Req::Mood(p.clone())),
@@ -2102,6 +2121,7 @@ impl App {
         let cached = match &self.page {
             Page::Home => self.home.is_some(),
             Page::Explore | Page::NewReleases => self.explore.is_some(),
+            Page::SoundCloud => self.sc_home.as_ref().is_some_and(|s| s.genre == self.sc_genre),
             Page::Mood(p) => self.mood.as_ref().is_some_and(|m| &m.params == p),
             Page::Album(id) | Page::Playlist(id) => self.opened(id).is_some(),
             Page::Artist(id) => self.artist.as_ref().is_some_and(|a| &a.id == id),

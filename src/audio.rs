@@ -2017,9 +2017,54 @@ impl Bridge {
     }
 }
 
+thread_local! {
+    /// Whether this (output device callback) thread has been raised for real-time audio.
+    static RAISED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Keeps the calling thread playing smoothly while Windows saves power: it's registered
+/// with the Multimedia Class Scheduler (`task`: "Pro Audio" for the device's callback,
+/// "Audio" for decoding) and opted out of EcoQoS execution-speed throttling, so a low
+/// processor state or Battery saver doesn't park it on a slow core. Only the audio threads
+/// are raised: the window, downloads and everything else keep saving power as before.
+#[cfg(windows)]
+pub fn raise_audio_thread(task: &str) {
+    use windows::Win32::System::Threading as T;
+    // SAFETY: both calls act only on the calling thread, with a correctly sized struct
+    // and a NUL-terminated wide string that outlives the call.
+    unsafe {
+        let state = T::THREAD_POWER_THROTTLING_STATE {
+            Version: T::THREAD_POWER_THROTTLING_CURRENT_VERSION,
+            ControlMask: T::THREAD_POWER_THROTTLING_EXECUTION_SPEED,
+            StateMask: 0,
+        };
+        if let Err(e) = T::SetThreadInformation(
+            T::GetCurrentThread(),
+            T::ThreadPowerThrottling,
+            std::ptr::from_ref(&state).cast(),
+            std::mem::size_of::<T::THREAD_POWER_THROTTLING_STATE>() as u32,
+        ) {
+            log::debug!("audio: couldn't opt {task} thread out of power throttling: {e}");
+        }
+        let name: Vec<u16> = task.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut index = 0u32;
+        // The handle is released when the thread ends.
+        if let Err(e) = T::AvSetMmThreadCharacteristicsW(windows::core::PCWSTR(name.as_ptr()), &mut index) {
+            log::debug!("audio: couldn't register {task} thread with MMCSS: {e}");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn raise_audio_thread(_task: &str) {}
+
 impl Iterator for Bridge {
     type Item = rodio::Sample;
     fn next(&mut self) -> Option<Self::Item> {
+        if !RAISED.with(std::cell::Cell::get) {
+            RAISED.with(|r| r.set(true));
+            raise_audio_thread("Pro Audio");
+        }
         let channel = self.at;
         self.at = (self.at + 1) % self.frame.len();
         if channel == 0 {
@@ -2085,7 +2130,10 @@ pub fn spawn(volume: f32, log_volume: bool, device: Destination, events: Sender<
         .name("audio".into())
         .spawn({
             let tx = tx.clone();
-            move || run(rx, tx, st, volume, device, events, wake)
+            move || {
+                raise_audio_thread("Audio");
+                run(rx, tx, st, volume, device, events, wake)
+            }
         })
         .expect("spawn audio thread");
     AudioHandle { tx, status }

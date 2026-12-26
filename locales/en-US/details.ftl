@@ -9,9 +9,13 @@ nav-quick-picks = Quick picks
 nav-mood-genres = Moods & genres
 nav-your-mixes = Your mixes
 login-youtube = Sign in to YouTube Music
+login-soundcloud = Sign in to SoundCloud
 login-lyrics = Verifying lyrics access
 login-failed = Sign-in window failed: { $error }
 login-spotify-failed = Spotify sign-in window failed: { $error }
+login-soundcloud-failed = SoundCloud sign-in failed: { $error }
+login-soundcloud-token-desc = Open soundcloud.com in your browser, copy the oauth_token cookie (from Developer Tools › Application › Cookies), and paste it here.
+login-soundcloud-token-hint = Paste SoundCloud oauth_token cookie…
 # The sign-in window's Edit menu on macOS, which holds Cut, Copy, Paste and Select All.
 login-menu-edit = Edit
 backend-error = { $operation } failed: { $error }

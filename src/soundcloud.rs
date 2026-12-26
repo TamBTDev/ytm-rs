@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail, ensure};
 use bytes::Bytes;
 use serde_json::Value;
-use tokio::sync::Mutex;
+use tokio::sync::RwLock;
 
 use crate::backend::{ArtistPage, Collection, LinkTo, SearchResults};
 use crate::model::{Card, Link, Target, Thumb, Track};
@@ -27,9 +27,72 @@ const STREAM_TIMEOUT: Duration = Duration::from_secs(10);
 const TRACK_PREFIX: &str = "soundcloud_";
 const PLAYLIST_PREFIX: &str = "sc_playlist_";
 const USER_PREFIX: &str = "sc_user_";
+const VAULT_KEY: &str = "soundcloud-oauth";
 
 /// Cached `client_id` shared across requests; cleared and refetched on HTTP 401/403.
-static CLIENT_ID: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
+static CLIENT_ID: LazyLock<RwLock<Option<String>>> = LazyLock::new(|| RwLock::new(None));
+/// Optional signed-in SoundCloud OAuth token (stored encrypted in the OS credential vault).
+static OAUTH_TOKEN: LazyLock<std::sync::RwLock<Option<String>>> = LazyLock::new(|| std::sync::RwLock::new(None));
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SoundCloudAccount {
+    pub id: u64,
+    pub username: String,
+    pub avatar: Option<String>,
+}
+
+/// Extract a clean SoundCloud `oauth_token` from a raw token, an `OAuth ...` header, or a
+/// full `Cookie` header containing `oauth_token=...`.
+pub fn parse_oauth_token(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let val = if let Some(found) = trimmed.split(';').find_map(|part| {
+        let (k, v) = part.trim().split_once('=')?;
+        k.trim().eq_ignore_ascii_case("oauth_token").then_some(v.trim())
+    }) {
+        found
+    } else if let Some(rest) = trimmed.strip_prefix("OAuth ").or_else(|| trimmed.strip_prefix("oauth ")) {
+        rest.trim()
+    } else {
+        trimmed
+    };
+    let clean = val.trim_matches('"').trim();
+    (!clean.is_empty() && !clean.chars().any(char::is_control)).then(|| clean.to_owned())
+}
+
+/// Load any saved SoundCloud OAuth token from the OS vault into memory at startup.
+pub fn init_auth(data_dir: &std::path::Path) -> bool {
+    let token = crate::vault::get(VAULT_KEY, data_dir)
+        .and_then(|b| String::from_utf8(b).ok())
+        .and_then(|s| parse_oauth_token(&s));
+    let has = token.is_some();
+    *OAUTH_TOKEN.write().unwrap() = token;
+    has
+}
+
+/// Persist (or clear) the SoundCloud OAuth token in the OS vault and memory.
+pub fn set_oauth_token(data_dir: &std::path::Path, token: Option<String>) {
+    let clean = token.and_then(|t| parse_oauth_token(&t));
+    match &clean {
+        Some(t) => {
+            if let Err(e) = crate::vault::set(VAULT_KEY, data_dir, t.as_bytes()) {
+                log::warn!("soundcloud: couldn't save token in vault: {e:#}");
+            }
+        }
+        None => crate::vault::delete(VAULT_KEY, data_dir),
+    }
+    *OAUTH_TOKEN.write().unwrap() = clean;
+}
+
+pub fn has_auth() -> bool {
+    OAUTH_TOKEN.read().unwrap().is_some()
+}
+
+fn current_oauth() -> Option<String> {
+    OAUTH_TOKEN.read().unwrap().clone()
+}
 
 // ------------------------------------------------------------------ ID helpers
 
@@ -110,7 +173,12 @@ pub fn card_from_collection(c: &Collection) -> Card {
 // ------------------------------------------------------------------ client_id
 
 async fn get_client_id(http: &reqwest::Client, force_refresh: bool) -> Result<String> {
-    let mut guard = CLIENT_ID.lock().await;
+    if !force_refresh
+        && let Some(cid) = CLIENT_ID.read().await.as_ref()
+    {
+        return Ok(cid.clone());
+    }
+    let mut guard = CLIENT_ID.write().await;
     if !force_refresh && let Some(cid) = guard.as_ref() {
         return Ok(cid.clone());
     }
@@ -134,18 +202,16 @@ async fn fetch_client_id(http: &reqwest::Client) -> Result<String> {
     let scripts = extract_script_urls(&html);
     ensure!(!scripts.is_empty(), "no SoundCloud script bundles found");
 
-    // The app bundle carrying `client_id` is near the end of the script list.
-    for url in scripts.iter().rev() {
-        let Ok(resp) = http.get(url).header("User-Agent", UA).timeout(REQUEST_TIMEOUT).send().await else {
-            continue;
-        };
-        let Ok(resp) = resp.error_for_status() else {
-            continue;
-        };
-        let Ok(js) = resp.text().await else {
-            continue;
-        };
-        if let Some(cid) = extract_client_id_from_js(&js) {
+    // Fetch bundles concurrently in reverse order (the bundle holding `client_id` is near
+    // the end), in small batches so startup takes <1 s instead of waiting sequentially.
+    let rev: Vec<String> = scripts.into_iter().rev().collect();
+    for batch in rev.chunks(4) {
+        let futs = batch.iter().map(|url| async move {
+            let resp = http.get(url).header("User-Agent", UA).timeout(REQUEST_TIMEOUT).send().await.ok()?;
+            let js = resp.error_for_status().ok()?.text().await.ok()?;
+            extract_client_id_from_js(&js)
+        });
+        if let Some(cid) = futures_util::future::join_all(futs).await.into_iter().flatten().next() {
             log::info!("soundcloud: acquired client_id");
             return Ok(cid);
         }
@@ -185,32 +251,139 @@ fn extract_client_id_from_js(js: &str) -> Option<String> {
     None
 }
 
-/// Calls a SoundCloud API v2 URL, appending `client_id` and retrying once with a fresh
-/// `client_id` on HTTP 401/403.
+/// Calls a SoundCloud API v2 URL, appending `client_id` (and `Authorization: OAuth` when
+/// signed in) and retrying once with a fresh `client_id` on HTTP 401/403.
+async fn api_get_json_opts(http: &reqwest::Client, url: &str, require_auth: bool) -> Result<Value> {
+    let oauth = current_oauth();
+    if require_auth && oauth.is_none() {
+        bail!("Not signed in to SoundCloud");
+    }
+    let mut force = false;
+    let mut use_oauth = oauth.is_some();
+    for attempt in 0..3 {
+        let cid = get_client_id(http, force).await?;
+        let sep = if url.contains('?') { '&' } else { '?' };
+        let full = format!("{url}{sep}client_id={cid}");
+        let mut req = http
+            .get(&full)
+            .header("User-Agent", UA)
+            .header("Accept", "application/json")
+            .timeout(REQUEST_TIMEOUT);
+        if use_oauth && let Some(ref token) = oauth {
+            req = req.header("Authorization", format!("OAuth {token}"));
+        }
+        let resp = req.send().await.map_err(reqwest::Error::without_url)?;
+        let status = resp.status();
+        if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
+            if attempt == 0 {
+                log::info!("soundcloud: HTTP {status}, refreshing client_id");
+                force = true;
+                continue;
+            }
+            // If an expired OAuth token broke a public endpoint, fall back to unauthenticated
+            // so browsing/playback keeps working cleanly.
+            if attempt == 1 && use_oauth && !require_auth {
+                log::warn!("soundcloud: OAuth token rejected on public endpoint, falling back to guest");
+                use_oauth = false;
+                force = false;
+                continue;
+            }
+        }
+        let resp = resp.error_for_status().map_err(reqwest::Error::without_url)?;
+        return Ok(resp.json().await.map_err(reqwest::Error::without_url)?);
+    }
+    bail!("SoundCloud request unauthorized")
+}
+
 async fn api_get_json(http: &reqwest::Client, url: &str) -> Result<Value> {
+    api_get_json_opts(http, url, false).await
+}
+
+async fn api_mutate(http: &reqwest::Client, method: reqwest::Method, url: &str) -> Result<()> {
+    let token = current_oauth().ok_or_else(|| anyhow::anyhow!("Not signed in to SoundCloud"))?;
     let mut force = false;
     for attempt in 0..2 {
         let cid = get_client_id(http, force).await?;
         let sep = if url.contains('?') { '&' } else { '?' };
         let full = format!("{url}{sep}client_id={cid}");
         let resp = http
-            .get(&full)
+            .request(method.clone(), &full)
             .header("User-Agent", UA)
             .header("Accept", "application/json")
+            .header("Authorization", format!("OAuth {token}"))
             .timeout(REQUEST_TIMEOUT)
             .send()
             .await
             .map_err(reqwest::Error::without_url)?;
         let status = resp.status();
         if (status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN) && attempt == 0 {
-            log::info!("soundcloud: HTTP {status}, refreshing client_id");
             force = true;
             continue;
         }
-        let resp = resp.error_for_status().map_err(reqwest::Error::without_url)?;
-        return Ok(resp.json().await.map_err(reqwest::Error::without_url)?);
+        resp.error_for_status().map_err(reqwest::Error::without_url)?;
+        return Ok(());
     }
     bail!("SoundCloud request unauthorized")
+}
+
+// ------------------------------------------------------------------ Account & Likes
+
+/// Verify the current SoundCloud OAuth token and return the signed-in user's profile.
+pub async fn me(http: &reqwest::Client) -> Result<SoundCloudAccount> {
+    let v = api_get_json_opts(http, &format!("{API_BASE}/me"), true).await?;
+    let id = v.get("id").and_then(Value::as_u64).ok_or_else(|| anyhow::anyhow!("SoundCloud account id missing"))?;
+    let username = v
+        .get("username")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("SoundCloud")
+        .to_owned();
+    let avatar = v.get("avatar_url").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_owned);
+    Ok(SoundCloudAccount { id, username, avatar })
+}
+
+/// Fetch the signed-in user's liked SoundCloud tracks.
+pub async fn my_likes(http: &reqwest::Client, limit: usize) -> Result<Vec<Track>> {
+    let v = api_get_json_opts(http, &format!("{API_BASE}/me/track_likes?limit={limit}&linked_partitioning=1"), true).await?;
+    Ok(v.get("collection")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.get("track").and_then(parse_track).or_else(|| parse_track(item)))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Fetch the signed-in user's SoundCloud playlists (including private playlists).
+pub async fn my_playlists(http: &reqwest::Client, user_id: u64) -> Result<Vec<Card>> {
+    let v = api_get_json_opts(http, &format!("{API_BASE}/users/{user_id}/playlists_without_albums?limit=40&linked_partitioning=1"), true).await?;
+    Ok(v.get("collection")
+        .and_then(Value::as_array)
+        .map(|arr| arr.iter().filter_map(parse_playlist_card).collect())
+        .unwrap_or_default())
+}
+
+/// Fetch the signed-in user's Following stream (recent tracks & reposts from followed artists).
+pub async fn my_stream(http: &reqwest::Client, limit: usize) -> Result<Vec<Track>> {
+    let v = api_get_json_opts(http, &format!("{API_BASE}/stream?limit={limit}&linked_partitioning=1"), true).await?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(v.get("collection")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.get("track").and_then(parse_track))
+                .filter(|t| seen.insert(t.id.clone()))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Like or unlike a SoundCloud track on the signed-in user's account.
+pub async fn set_like(http: &reqwest::Client, user_id: u64, track_id: u64, like: bool) -> Result<()> {
+    let method = if like { reqwest::Method::PUT } else { reqwest::Method::DELETE };
+    api_mutate(http, method, &format!("{API_BASE}/users/{user_id}/track_likes/{track_id}")).await
 }
 
 // ------------------------------------------------------------------ JSON mapping
@@ -337,6 +510,227 @@ fn clean_next_href(href: &str) -> Option<String> {
         .collect();
     url.query_pairs_mut().clear().extend_pairs(pairs);
     Some(url.into())
+}
+
+// ------------------------------------------------------------------ Discover / Home
+
+#[derive(Clone, Copy, Debug)]
+pub struct DiscoverGenre {
+    pub key: &'static str,
+    pub label: &'static str,
+    chart_slug: Option<&'static str>,
+    track_query: &'static str,
+    playlist_query: &'static str,
+}
+
+pub const DISCOVER_GENRES: &[DiscoverGenre] = &[
+    DiscoverGenre { key: "all-music", label: "All music", chart_slug: Some("soundcloud:genres:all-music"), track_query: "trending music", playlist_query: "top hits playlist" },
+    DiscoverGenre { key: "v-pop", label: "V-Pop", chart_slug: None, track_query: "vpop nhac viet", playlist_query: "nhac viet chill vpop" },
+    DiscoverGenre { key: "lofi", label: "Lo-Fi & Chill", chart_slug: None, track_query: "lofi chill beats", playlist_query: "lofi chill study" },
+    DiscoverGenre { key: "electronic", label: "Electronic", chart_slug: Some("soundcloud:genres:electronic"), track_query: "electronic edm", playlist_query: "electronic edm mix" },
+    DiscoverGenre { key: "hiphoprap", label: "Hip-Hop & Rap", chart_slug: Some("soundcloud:genres:hiphoprap"), track_query: "hip hop rap", playlist_query: "hip hop rap playlist" },
+    DiscoverGenre { key: "pop", label: "Pop", chart_slug: Some("soundcloud:genres:pop"), track_query: "pop hits", playlist_query: "pop hits mix" },
+    DiscoverGenre { key: "rbsoul", label: "R&B & Soul", chart_slug: Some("soundcloud:genres:rbsoul"), track_query: "r&b soul chill", playlist_query: "r&b soul vibes" },
+    DiscoverGenre { key: "indie", label: "Indie", chart_slug: Some("soundcloud:genres:indie"), track_query: "indie chill", playlist_query: "indie playlist" },
+    DiscoverGenre { key: "rock", label: "Rock", chart_slug: Some("soundcloud:genres:rock"), track_query: "rock alternative", playlist_query: "rock classics mix" },
+    DiscoverGenre { key: "remix", label: "Remix", chart_slug: None, track_query: "remix vinahouse mashup", playlist_query: "remix mashup non stop" },
+];
+
+#[derive(Clone, Debug, Default)]
+pub struct SoundCloudHome {
+    pub genre: String,
+    pub account: Option<SoundCloudAccount>,
+    /// Recent tracks from followed artists (signed in, `all-music`).
+    pub stream: Vec<Track>,
+    /// Tracks liked on the signed-in SoundCloud account (`all-music`).
+    pub likes: Vec<Track>,
+    /// Playlists owned by the signed-in SoundCloud account, including private ones.
+    pub my_playlists: Vec<Card>,
+    pub trending: Vec<Track>,
+    pub fresh: Vec<Track>,
+    pub playlists: Vec<Card>,
+    pub artists: Vec<Card>,
+}
+
+fn parse_chart_tracks(v: &Value) -> Vec<Track> {
+    v.get("collection")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.get("track").and_then(parse_track).or_else(|| parse_track(item)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_mixed_selection_playlists(v: &Value) -> Vec<Card> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let Some(shelves) = v.get("collection").and_then(Value::as_array) else { return out };
+    for shelf in shelves {
+        let Some(items) = shelf.pointer("/items/collection").and_then(Value::as_array) else { continue };
+        for item in items {
+            if let Some(id) = item.get("id").and_then(Value::as_u64)
+                && seen.insert(id)
+                && let Some(card) = parse_playlist_card(item)
+            {
+                out.push(card);
+            }
+        }
+    }
+    out
+}
+
+fn unique_artists_from_tracks(tracks: &[Track]) -> Vec<Card> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for t in tracks {
+        let Some(a) = t.artists.first() else { continue };
+        let Some(id) = a.id.as_ref() else { continue };
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        out.push(Card {
+            title: a.name.clone(),
+            subtitle: "SoundCloud".to_owned(),
+            thumbs: t.thumbs.clone(),
+            target: Target::Artist(id.clone()),
+            round: true,
+            links: Vec::new(),
+            album: None,
+        });
+        if out.len() >= 14 {
+            break;
+        }
+    }
+    out
+}
+
+fn encode_q(q: &str) -> String {
+    url::form_urlencoded::byte_serialize(q.as_bytes()).collect()
+}
+
+/// Fetch SoundCloud Discover / Home content for `genre_key` (e.g. `"all-music"`, `"v-pop"`).
+pub async fn discover(http: &reqwest::Client, genre_key: &str) -> Result<SoundCloudHome> {
+    let g = DISCOVER_GENRES.iter().find(|g| g.key == genre_key).unwrap_or(&DISCOVER_GENRES[0]);
+    // Warm `client_id` once so parallel requests below share the cached read lock.
+    let _ = get_client_id(http, false).await?;
+
+    // When signed in on the main tab, also fetch the user's personalized stream, likes, and playlists.
+    let (account, stream, likes, my_playlists) = if has_auth() && g.key == "all-music" {
+        match me(http).await {
+            Ok(acc) => {
+                let (st_res, lk_res, pl_res) = tokio::join!(my_stream(http, 20), my_likes(http, 24), my_playlists(http, acc.id));
+                (Some(acc), st_res.unwrap_or_default(), lk_res.unwrap_or_default(), pl_res.unwrap_or_default())
+            }
+            Err(e) => {
+                log::warn!("soundcloud: signed-in /me failed ({e:#})");
+                (None, Vec::new(), Vec::new(), Vec::new())
+            }
+        }
+    } else if has_auth() {
+        (me(http).await.ok(), Vec::new(), Vec::new(), Vec::new())
+    } else {
+        (None, Vec::new(), Vec::new(), Vec::new())
+    };
+
+    let (mut trending, mut fresh, mut playlists, mut artists) = if let Some(slug) = g.chart_slug {
+        let trend_url = format!("{API_BASE}/charts?kind=trending&genre={slug}&limit=20&linked_partitioning=1");
+        let top_url = format!("{API_BASE}/charts?kind=top&genre={slug}&limit=20&linked_partitioning=1");
+        let pl_url = if g.key == "all-music" {
+            format!("{API_BASE}/mixed-selections?variant_ids=")
+        } else {
+            format!("{API_BASE}/search/playlists?q={}&limit=16", encode_q(g.playlist_query))
+        };
+        let (trend_res, top_res, pl_res) = tokio::join!(
+            api_get_json(http, &trend_url),
+            api_get_json(http, &top_url),
+            api_get_json(http, &pl_url),
+        );
+        let mut trending = trend_res.ok().map(|v| parse_chart_tracks(&v)).unwrap_or_default();
+        let top = top_res.ok().map(|v| parse_chart_tracks(&v)).unwrap_or_default();
+        let fresh: Vec<Track> = if trending.is_empty() {
+            trending = top;
+            Vec::new()
+        } else {
+            let seen: std::collections::HashSet<&str> = trending.iter().map(|t| t.id.as_str()).collect();
+            top.into_iter().filter(|t| !seen.contains(t.id.as_str())).collect()
+        };
+        let playlists = pl_res
+            .ok()
+            .map(|v| {
+                if g.key == "all-music" {
+                    parse_mixed_selection_playlists(&v)
+                } else {
+                    v.get("collection")
+                        .and_then(Value::as_array)
+                        .map(|arr| arr.iter().filter_map(parse_playlist_card).collect())
+                        .unwrap_or_default()
+                }
+            })
+            .unwrap_or_default();
+        (trending, fresh, playlists, Vec::new())
+    } else {
+        let tracks_url = format!("{API_BASE}/search/tracks?q={}&limit=28", encode_q(g.track_query));
+        let pl_url = format!("{API_BASE}/search/playlists?q={}&limit=16", encode_q(g.playlist_query));
+        let users_url = format!("{API_BASE}/search/users?q={}&limit=12", encode_q(g.track_query));
+        let (tracks_res, pl_res, users_res) = tokio::join!(
+            api_get_json(http, &tracks_url),
+            api_get_json(http, &pl_url),
+            api_get_json(http, &users_url),
+        );
+        let all_tracks: Vec<Track> = tracks_res
+            .ok()
+            .and_then(|v| v.get("collection").and_then(Value::as_array).cloned())
+            .map(|arr| arr.iter().filter_map(parse_track).collect())
+            .unwrap_or_default();
+        let split = all_tracks.len().min(16);
+        let (trending, fresh) = (all_tracks[..split].to_vec(), all_tracks[split..].to_vec());
+        let playlists: Vec<Card> = pl_res
+            .ok()
+            .and_then(|v| v.get("collection").and_then(Value::as_array).cloned())
+            .map(|arr| arr.iter().filter_map(parse_playlist_card).collect())
+            .unwrap_or_default();
+        let artists: Vec<Card> = users_res
+            .ok()
+            .and_then(|v| v.get("collection").and_then(Value::as_array).cloned())
+            .map(|arr| arr.iter().filter_map(parse_user_card).collect())
+            .unwrap_or_default();
+        (trending, fresh, playlists, artists)
+    };
+
+    // Fallback to search if SoundCloud charts/mixed-selections returned empty in a region.
+    if trending.is_empty() && fresh.is_empty() {
+        let url = format!("{API_BASE}/search/tracks?q={}&limit=24", encode_q(g.track_query));
+        if let Ok(v) = api_get_json(http, &url).await {
+            let all: Vec<Track> = v.get("collection").and_then(Value::as_array).map(|a| a.iter().filter_map(parse_track).collect()).unwrap_or_default();
+            let split = all.len().min(16);
+            trending = all[..split].to_vec();
+            fresh = all[split..].to_vec();
+        }
+    }
+    if playlists.is_empty() {
+        let url = format!("{API_BASE}/search/playlists?q={}&limit=16", encode_q(g.playlist_query));
+        if let Ok(v) = api_get_json(http, &url).await {
+            playlists = v.get("collection").and_then(Value::as_array).map(|a| a.iter().filter_map(parse_playlist_card).collect()).unwrap_or_default();
+        }
+    }
+    if artists.is_empty() {
+        artists = unique_artists_from_tracks(if !trending.is_empty() { &trending } else { &fresh });
+    }
+    ensure!(!trending.is_empty() || !fresh.is_empty() || !playlists.is_empty() || !stream.is_empty() || !likes.is_empty(), "SoundCloud discover returned no items");
+
+    Ok(SoundCloudHome {
+        genre: g.key.to_owned(),
+        account,
+        stream,
+        likes,
+        my_playlists,
+        trending,
+        fresh,
+        playlists,
+        artists,
+    })
 }
 
 // ------------------------------------------------------------------ Search
@@ -581,9 +975,11 @@ fn pick_transcoding(transcodings: &[Value]) -> Option<ChosenTranscoding> {
 
         let (base_rank, kind, kbps) = match (protocol, mime) {
             ("hls", m) if m.starts_with("audio/mp4") => {
-                // AAC 160 kbps is higher fidelity than 128 kbps MP3 and matches SoundCloud web.
-                let (rank, kbps) = if preset.contains("160") {
-                    (110u8, Some(160))
+                // Prefer AAC 256 kbps (Go+) > 160 kbps > 128 kbps > 96 kbps.
+                let (rank, kbps) = if preset.contains("256") {
+                    (120u8, Some(256))
+                } else if preset.contains("160") {
+                    (110, Some(160))
                 } else if preset.contains("96") {
                     (90, Some(96))
                 } else {
@@ -829,6 +1225,70 @@ mod tests {
                 assert!(size > 0);
                 println!("progressive MP3: {} ({size} bytes, {duration_ms} ms, {url})", first.title);
             }
+        }
+    }
+
+    #[test]
+    fn parses_oauth_token_from_raw_header_or_cookie() {
+        assert_eq!(parse_oauth_token("2-296086-12345-abcdef"), Some("2-296086-12345-abcdef".into()));
+        assert_eq!(parse_oauth_token("OAuth 2-296086-12345-abcdef"), Some("2-296086-12345-abcdef".into()));
+        assert_eq!(parse_oauth_token("sc_anonymous_id=xyz; oauth_token=2-296086-12345-abcdef; other=1"), Some("2-296086-12345-abcdef".into()));
+        assert_eq!(parse_oauth_token("   "), None);
+    }
+
+    #[test]
+    fn parses_chart_and_mixed_selection_responses() {
+        let charts = json!({
+            "collection": [
+                {
+                    "score": 1000,
+                    "track": {
+                        "id": 12345,
+                        "title": "Chart Track",
+                        "duration": 180000,
+                        "playback_count": 50000,
+                        "user": { "id": 99, "username": "DJ Test" }
+                    }
+                }
+            ]
+        });
+        let tracks = parse_chart_tracks(&charts);
+        assert_eq!(tracks.len(), 1);
+        assert_eq!(tracks[0].id, "soundcloud_12345");
+        assert_eq!(tracks[0].title, "Chart Track");
+
+        let mixed = json!({
+            "collection": [
+                {
+                    "title": "Charts",
+                    "items": {
+                        "collection": [
+                            {
+                                "id": 555,
+                                "title": "Top Mix",
+                                "track_count": 20,
+                                "user": { "id": 1, "username": "SoundCloud" }
+                            }
+                        ]
+                    }
+                }
+            ]
+        });
+        let cards = parse_mixed_selection_playlists(&mixed);
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].title, "Top Mix");
+        assert_eq!(cards[0].target, Target::Playlist("sc_playlist_555".into()));
+    }
+
+    #[tokio::test]
+    #[ignore = "live SoundCloud network check"]
+    async fn live_discover_all_music_and_vpop() {
+        let http = reqwest::Client::new();
+        for genre in ["all-music", "v-pop"] {
+            let home = discover(&http, genre).await.unwrap();
+            println!("discover({genre}): {} trending, {} fresh, {} playlists, {} artists", home.trending.len(), home.fresh.len(), home.playlists.len(), home.artists.len());
+            assert!(!home.trending.is_empty(), "{genre} returned no trending tracks");
+            assert!(!home.playlists.is_empty(), "{genre} returned no playlists");
         }
     }
 }

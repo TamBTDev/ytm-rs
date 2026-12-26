@@ -34,7 +34,20 @@ struct CachedStream {
     fetched_at: Instant,
 }
 
+const CACHE_MAX_ENTRIES: usize = 64;
+
 static STREAM_CACHE: LazyLock<Mutex<HashMap<String, CachedStream>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn cache_stream(vid: String, stream: CachedStream) {
+    let mut cache = STREAM_CACHE.lock().unwrap();
+    cache.retain(|_, v| v.fetched_at.elapsed() < CACHE_TTL);
+    if cache.len() >= CACHE_MAX_ENTRIES
+        && let Some(oldest) = cache.iter().min_by_key(|(_, v)| v.fetched_at).map(|(k, _)| k.clone())
+    {
+        cache.remove(&oldest);
+    }
+    cache.insert(vid, stream);
+}
 
 // ------------------------------------------------------------------ ID helpers
 
@@ -266,7 +279,7 @@ fn parse_rehydration_html(html: &str, canonical_url: &str) -> Result<(Track, Str
         .get("title")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("original sound") && !s.eq_ignore_ascii_case("nhạc nền"))
+        .filter(|s| !s.is_empty() && !is_generic_sound_name(s))
         .or_else(|| item.get("desc").and_then(Value::as_str).and_then(|d| d.lines().next()).map(str::trim).filter(|s| !s.is_empty()))
         .or_else(|| music.get("title").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
         .unwrap_or("TikTok Audio");
@@ -363,7 +376,7 @@ pub async fn resolve_link(http: &reqwest::Client, data_dir: &Path, url: &str) ->
     let (track, canonical, stream) = resolve_any(http, data_dir, url, &|| false).await.context("failed to read TikTok link")?;
     if let Some(vid) = video_id(&track.id) {
         remember_url(data_dir, vid, &canonical);
-        STREAM_CACHE.lock().unwrap().insert(vid.to_owned(), stream);
+        cache_stream(vid.to_owned(), stream);
     }
     Ok(track)
 }
@@ -374,7 +387,8 @@ async fn fetch_bytes(http: &reqwest::Client, stream: &CachedStream) -> Result<Ve
         req = req.header(k.as_str(), v.as_str());
     }
     let mut resp = req.send().await.map_err(reqwest::Error::without_url)?.error_for_status().map_err(reqwest::Error::without_url)?;
-    let mut buf = Vec::new();
+    let reserve = resp.content_length().map(|n| (n as usize).min(MAX_BYTES)).unwrap_or(0);
+    let mut buf = Vec::with_capacity(reserve);
     while let Some(chunk) = resp.chunk().await.map_err(reqwest::Error::without_url)? {
         ensure!(buf.len() + chunk.len() <= MAX_BYTES, "TikTok media is too large");
         buf.extend_from_slice(&chunk);
@@ -402,7 +416,7 @@ pub async fn open_stream(http: &reqwest::Client, data_dir: &Path, vid: &str, can
                 let page_url = url_for(data_dir, vid);
                 let (_, canonical, s) = resolve_any(http, data_dir, &page_url, cancel).await?;
                 remember_url(data_dir, vid, &canonical);
-                STREAM_CACHE.lock().unwrap().insert(vid.to_owned(), s.clone());
+                cache_stream(vid.to_owned(), s.clone());
                 s
             }
         };

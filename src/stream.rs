@@ -1852,9 +1852,12 @@ const PREDECODE_CHUNKS: usize = 96;
 type SeekReq = (u64, Duration, crossbeam_channel::Sender<Result<(), rodio::source::SeekError>>);
 
 /// Runs a `rodio::Source` on a dedicated background thread and hands pre-decoded PCM
-/// chunks to the audio callback over a lock-free bounded channel.
+/// chunks to the audio callback over a lock-free bounded channel, recycling spent chunks
+/// back to the background thread so the real-time audio callback does zero heap frees in
+/// steady state.
 pub struct BufferedSource {
     rx: crossbeam_channel::Receiver<(u64, Vec<f32>)>,
+    recycle_tx: crossbeam_channel::Sender<Vec<f32>>,
     seek_tx: crossbeam_channel::Sender<SeekReq>,
     gen_id: u64,
     buf: Vec<f32>,
@@ -1871,8 +1874,10 @@ impl BufferedSource {
         let sample_rate = source.sample_rate();
         let duration = source.total_duration();
         let (tx, rx) = crossbeam_channel::bounded::<(u64, Vec<f32>)>(PREDECODE_CHUNKS);
+        let (recycle_tx, recycle_rx) = crossbeam_channel::bounded::<Vec<f32>>(16);
         let (seek_tx, seek_rx) = crossbeam_channel::bounded::<SeekReq>(1);
         let _ = std::thread::Builder::new().name("audio-predecode".into()).spawn(move || {
+            crate::audio::raise_audio_thread("Audio");
             let mut gen_id = 0u64;
             let mut eof = false;
             loop {
@@ -1893,7 +1898,13 @@ impl BufferedSource {
                     }
                     continue;
                 }
-                let mut chunk = Vec::with_capacity(PREDECODE_CHUNK);
+                let mut chunk = match recycle_rx.try_recv() {
+                    Ok(mut v) => {
+                        v.clear();
+                        v
+                    }
+                    Err(_) => Vec::with_capacity(PREDECODE_CHUNK),
+                };
                 for _ in 0..PREDECODE_CHUNK {
                     match source.next() {
                         Some(s) => chunk.push(s),
@@ -1928,6 +1939,7 @@ impl BufferedSource {
         });
         Self {
             rx,
+            recycle_tx,
             seek_tx,
             gen_id: 0,
             buf: Vec::new(),
@@ -1940,8 +1952,15 @@ impl BufferedSource {
     }
 
     fn refill(&mut self) -> bool {
+        let old = std::mem::take(&mut self.buf);
+        if old.capacity() >= PREDECODE_CHUNK {
+            let _ = self.recycle_tx.try_send(old);
+        }
         while let Ok((g, chunk)) = self.rx.recv() {
             if g != self.gen_id {
+                if chunk.capacity() >= PREDECODE_CHUNK {
+                    let _ = self.recycle_tx.try_send(chunk);
+                }
                 continue;
             }
             if chunk.is_empty() {

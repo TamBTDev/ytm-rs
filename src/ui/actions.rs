@@ -293,8 +293,28 @@ impl App {
                 self.clear_staged();
                 self.audio.send(crate::audio::AudioCmd::ClearNext);
             }
-            Action::Like(t, false) => self.request_unlike(Unlike::Track(t)),
+            Action::Like(t, false) => {
+                if crate::soundcloud::is_track(&t.id) {
+                    if let Some(acc) = &self.sc_account {
+                        self.liked.remove(&t.id);
+                        self.backend.request(Req::SoundCloudLike { track_id: t.id, user_id: acc.id, like: false });
+                    } else {
+                        self.toast(crate::tr!("status-sign-in-soundcloud-like"));
+                    }
+                    return;
+                }
+                self.request_unlike(Unlike::Track(t));
+            }
             Action::Like(t, true) => {
+                if crate::soundcloud::is_track(&t.id) {
+                    if let Some(acc) = &self.sc_account {
+                        self.liked.insert(t.id.clone());
+                        self.backend.request(Req::SoundCloudLike { track_id: t.id, user_id: acc.id, like: true });
+                    } else {
+                        self.toast(crate::tr!("status-sign-in-soundcloud-like"));
+                    }
+                    return;
+                }
                 if !self.logged_in {
                     self.toast(crate::tr!("status-sign-in-like"));
                     return;
@@ -342,7 +362,13 @@ impl App {
                 self.ratings.confirm(&video_id, crate::ytm::SongRating::Indifferent);
                 self.backend.request(Req::RemoveRating { video_id, was_disliked: true });
             }
-            Action::RemoveLike(track) => self.request_unlike(Unlike::Rating(track)),
+            Action::RemoveLike(track) => {
+                if crate::soundcloud::is_track(&track.id) {
+                    self.apply(Action::Like(track, false));
+                } else {
+                    self.request_unlike(Unlike::Rating(track));
+                }
+            }
             Action::Hide(id, hide) => {
                 // A hidden song staged to follow gapless is dropped (`sync_staged`).
                 let hidden = std::sync::Arc::make_mut(&mut self.hidden_tracks);

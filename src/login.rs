@@ -23,6 +23,8 @@ pub enum Site {
     Google,
     /// open.spotify.com, for the Spotify transfer.
     Spotify,
+    /// soundcloud.com, for personalized SoundCloud feed, likes, playlists, and Go+.
+    SoundCloud,
 }
 
 impl Site {
@@ -30,6 +32,7 @@ impl Site {
         match self {
             Site::Google => FLAG,
             Site::Spotify => SPOTIFY_FLAG,
+            Site::SoundCloud => SOUNDCLOUD_FLAG,
         }
     }
 
@@ -37,6 +40,7 @@ impl Site {
         match self {
             Site::Google => crate::tr!("login-youtube"),
             Site::Spotify => crate::tr!("transfer-sign-in-spotify"),
+            Site::SoundCloud => crate::tr!("login-soundcloud"),
         }
     }
 
@@ -44,6 +48,7 @@ impl Site {
         match self {
             Site::Google => "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F",
             Site::Spotify => "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F",
+            Site::SoundCloud => "https://soundcloud.com/signin",
         }
     }
 
@@ -52,6 +57,7 @@ impl Site {
         match self {
             Site::Google => "https://music.youtube.com/",
             Site::Spotify => "https://open.spotify.com/",
+            Site::SoundCloud => "https://soundcloud.com/",
         }
     }
 
@@ -60,6 +66,7 @@ impl Site {
         match self {
             Site::Google => "SAPISID",
             Site::Spotify => "sp_dc",
+            Site::SoundCloud => "oauth_token",
         }
     }
 }
@@ -78,6 +85,7 @@ const SAFARI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWe
 /// Command-line flags that make the binary run only a sign-in window.
 pub const FLAG: &str = "--login";
 pub const SPOTIFY_FLAG: &str = "--login-spotify";
+pub const SOUNDCLOUD_FLAG: &str = "--login-soundcloud";
 
 /// Show the sign-in window in a child process; `done` is called exactly once.
 pub fn spawn(site: Site, profile_dir: PathBuf, done: impl FnOnce(Outcome) + Send + 'static) {
@@ -363,6 +371,20 @@ fn run(site: Site, profile_dir: PathBuf) -> anyhow::Result<Outcome> {
         &window,
     )?;
 
+    let poll_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if matches!(site, Site::SoundCloud) {
+        // SoundCloud often finishes sign-in via SPA state transitions without a full page reload.
+        let (p, stop) = (event_loop.create_proxy(), poll_stop.clone());
+        let _ = std::thread::Builder::new().name("sc-login-poll".into()).spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                if stop.load(std::sync::atomic::Ordering::Relaxed) || p.send_event(()).is_err() {
+                    break;
+                }
+            }
+        });
+    }
+
     let mut outcome = Outcome::Cancelled;
     event_loop.run_return(|event, _, flow| {
         *flow = ControlFlow::Wait;
@@ -370,10 +392,10 @@ fn run(site: Site, profile_dir: PathBuf) -> anyhow::Result<Outcome> {
             Event::UserEvent(()) => match cookies_for(&webview, site.home()) {
                 Ok(cookies) => {
                     // Landing there while signed out also fires this; only a signed-in
-                    // session has the session cookie (SAPISID, sp_dc).
-                    if let Some(c) = cookies.iter().find(|c| c.name() == site.session_cookie()) {
+                    // session has the session cookie (SAPISID, sp_dc, oauth_token).
+                    if let Some(c) = cookies.iter().find(|c| c.name() == site.session_cookie() && !c.value().trim().is_empty()) {
                         outcome = Outcome::Cookie(match site {
-                            Site::Spotify => c.value().to_owned(),
+                            Site::Spotify | Site::SoundCloud => c.value().trim().to_owned(),
                             Site::Google => cookies.iter().map(|c| format!("{}={}", c.name(), c.value())).collect::<Vec<_>>().join("; "),
                         });
                         *flow = ControlFlow::Exit;
@@ -388,6 +410,7 @@ fn run(site: Site, profile_dir: PathBuf) -> anyhow::Result<Outcome> {
             _ => {}
         }
     });
+    poll_stop.store(true, std::sync::atomic::Ordering::Relaxed);
     drop(webview);
     Ok(outcome)
 }

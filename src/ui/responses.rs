@@ -277,6 +277,47 @@ impl App {
                 self.explore = Some(e);
                 self.loading = false;
             }
+            Resp::SoundCloudHome(s) => {
+                if let Some(acc) = &s.account {
+                    self.sc_account = Some(acc.clone());
+                }
+                for t in &s.likes {
+                    self.liked.insert(t.id.clone());
+                }
+                if s.genre == self.sc_genre {
+                    self.sc_home = Some(s);
+                    self.loading = false;
+                }
+            }
+            Resp::SoundCloudAccount(Ok((acc, liked_ids))) => {
+                let first_sign_in = self.sc_account.as_ref().map(|a| a.id) != Some(acc.id);
+                let name = acc.username.clone();
+                self.sc_account = Some(acc);
+                for id in liked_ids {
+                    self.liked.insert(id);
+                }
+                self.sc_cookie_text.clear();
+                self.sc_cookie_open = false;
+                if first_sign_in && self.page == Page::SoundCloud {
+                    self.toast(crate::tr!("status-soundcloud-signed-in", name = name.as_str()));
+                    self.sc_home = None;
+                    self.page_loaded();
+                } else if self.sc_home.as_ref().is_some_and(|h| h.account.is_none()) {
+                    self.sc_home = None;
+                }
+            }
+            Resp::SoundCloudAccount(Err(msg)) => {
+                self.toast(crate::tr!("login-soundcloud-failed", error = msg.as_str()));
+            }
+            Resp::SoundCloudSignedOut => {
+                self.sc_account = None;
+                self.liked.retain(|id| !crate::soundcloud::is_track(id));
+                self.sc_home = None;
+                self.toast(crate::tr!("status-soundcloud-signed-out"));
+                if self.page == Page::SoundCloud {
+                    self.page_loaded();
+                }
+            }
             Resp::Mood(m) => {
                 if self.page == Page::Mood(m.params.clone()) {
                     self.loading = false;

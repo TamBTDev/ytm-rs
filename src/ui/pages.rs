@@ -57,6 +57,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
         match &page {
             Page::Home => home(app, ui, now),
             Page::Explore => explore(app, ui, now),
+            Page::SoundCloud => soundcloud_home(app, ui, now),
             Page::NewReleases => new_releases(app, ui, now),
             Page::Mood(p) => mood(app, ui, p, now),
             Page::Search(q) => search(app, ui, q, now),
@@ -899,6 +900,112 @@ fn explore(app: &mut App, ui: &mut Ui, now: f64) {
     card_row(ui, "ex-charts", crate::tr!("nav-charts"), &e.charts, &mut app.actions);
     for g in &e.moods {
         mood_grid(ui, g, &mut app.actions);
+    }
+}
+
+fn soundcloud_home(app: &mut App, ui: &mut Ui, now: f64) {
+    let sc_busy = app.sc_signing_in.load(std::sync::atomic::Ordering::Relaxed);
+    let mut start_login = false;
+    let mut sign_out = false;
+    let mut submit_token = false;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(crate::tr!("nav-soundcloud")).font(theme::bold(30.0)).color(theme::text()));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if let Some(acc) = &app.sc_account {
+                if pill(ui, crate::tr!("settings-sign-out"), None, false).clicked() {
+                    sign_out = true;
+                }
+                ui.add_space(6.0);
+                ui.label(RichText::new(format!("@{}", acc.username)).font(theme::semibold(13.5)).color(theme::text_dim()));
+                if let Some(avatar) = &acc.avatar {
+                    let (r, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
+                    paint_cover(ui, r, &[crate::model::Thumb { url: avatar.clone(), width: 100, height: 100 }], 13.0, 1.0);
+                }
+            } else {
+                if ui.add_enabled_ui(!sc_busy, |ui| pill(ui, crate::tr!("login-soundcloud"), Some(icon::USER), true)).inner.clicked() {
+                    start_login = true;
+                }
+                ui.add_space(6.0);
+                if pill(ui, crate::tr!("settings-sign-in-with-cookies"), None, app.sc_cookie_open).clicked() {
+                    app.sc_cookie_open = !app.sc_cookie_open;
+                }
+            }
+        });
+    });
+    if app.sc_account.is_none() && app.sc_cookie_open {
+        ui.add_space(10.0);
+        egui::Frame::new()
+            .fill(theme::glass(0.05))
+            .corner_radius(theme::corner(12.0))
+            .inner_margin(egui::Margin::same(14))
+            .show(ui, |ui| {
+                submit_token = super::account::cookie_paste_box(
+                    ui,
+                    &mut app.sc_cookie_text,
+                    crate::tr!("login-soundcloud-token-desc"),
+                    crate::tr!("login-soundcloud-token-hint"),
+                    "https://soundcloud.com",
+                    sc_busy,
+                );
+            });
+    }
+    if start_login {
+        app.start_soundcloud_sign_in(ui.ctx());
+    }
+    if sign_out {
+        app.backend.request(crate::backend::Req::SoundCloudSignOut);
+    }
+    if submit_token {
+        let raw = std::mem::take(&mut app.sc_cookie_text);
+        app.backend.request(crate::backend::Req::SoundCloudSetToken(raw));
+    }
+    ui.add_space(14.0);
+    let g = arrive::group(ui, "sc-genre-chips");
+    let mut picked_genre: Option<&'static str> = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+        for (i, genre) in crate::soundcloud::DISCOVER_GENRES.iter().enumerate() {
+            let selected = app.sc_genre == genre.key;
+            if arrive::item(ui, g, i, 6.0, |ui| chip(ui, genre.label, selected)).clicked() && !selected {
+                picked_genre = Some(genre.key);
+            }
+        }
+    });
+    if let Some(key) = picked_genre {
+        app.sc_genre = key.to_owned();
+        app.sc_home = None;
+        app.page_loaded();
+    }
+    ui.add_space(10.0);
+    if app.sc_home.as_ref().is_none_or(|s| s.genre != app.sc_genre) {
+        placeholder(app, ui, now, 2, CARD);
+        return;
+    }
+    let rows = Rows::new(app, now);
+    let Some(sc) = &app.sc_home else { return };
+    if !sc.likes.is_empty() {
+        song_grid(ui, &rows, &app.liked, &mut app.actions, "sc-likes", crate::tr!("nav-sc-likes"), None, &sc.likes, 4, true, false, None);
+    }
+    if !sc.stream.is_empty() {
+        song_grid(ui, &rows, &app.liked, &mut app.actions, "sc-stream", crate::tr!("nav-sc-stream"), None, &sc.stream, 4, true, false, None);
+    }
+    if !sc.my_playlists.is_empty() {
+        card_row(ui, "sc-my-playlists", crate::tr!("nav-sc-your-playlists"), &sc.my_playlists, &mut app.actions);
+    }
+    if !sc.trending.is_empty() {
+        song_grid(ui, &rows, &app.liked, &mut app.actions, "sc-trending", crate::tr!("nav-sc-trending"), None, &sc.trending, 4, true, false, None);
+    }
+    if !sc.playlists.is_empty() {
+        card_row(ui, "sc-playlists", crate::tr!("nav-sc-playlists"), &sc.playlists, &mut app.actions);
+    }
+    if !sc.fresh.is_empty() {
+        song_grid(ui, &rows, &app.liked, &mut app.actions, "sc-fresh", crate::tr!("nav-sc-new-hot"), None, &sc.fresh, 4, true, false, None);
+    }
+    if !sc.artists.is_empty() {
+        card_row(ui, "sc-artists", crate::tr!("nav-artists"), &sc.artists, &mut app.actions);
+    }
+    if !app.sc_playlists.is_empty() {
+        card_row(ui, "sc-saved", crate::tr!("nav-sc-saved-playlists"), &app.sc_playlists, &mut app.actions);
     }
 }
 

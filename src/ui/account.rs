@@ -81,6 +81,22 @@ impl App {
             ctx.request_repaint();
         });
     }
+
+    pub(super) fn start_soundcloud_sign_in(&self, ctx: &egui::Context) {
+        if self.sc_signing_in.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let (backend, busy, ctx) = (self.backend.clone(), self.sc_signing_in.clone(), ctx.clone());
+        crate::login::spawn(crate::login::Site::SoundCloud, self.backend.soundcloud_profile(), move |outcome| {
+            match outcome {
+                crate::login::Outcome::Cookie(token) => backend.request(Req::SoundCloudSetToken(token)),
+                crate::login::Outcome::Cancelled => {}
+                crate::login::Outcome::Failed(e) => backend.report_error(crate::tr!("login-soundcloud-failed", error = e.as_str())),
+            }
+            busy.store(false, Ordering::Relaxed);
+            ctx.request_repaint();
+        });
+    }
 }
 
 /// File types YouTube Music accepts for upload.
